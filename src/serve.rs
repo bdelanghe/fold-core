@@ -73,7 +73,7 @@ pub struct Site {
 /// a read changes nothing. What it serves is `private, no-cache`.
 pub struct Private {
     /// Each a path under the mount (`seats/`), matched whole segment by whole segment once the path is percent-decoded and its
-    /// empty segments dropped, so `seats` covers `/seats`, `/seats/a/` and `//se%61ts/a` but not `/seatsx/`.
+    /// empty segments dropped, so `seats` covers `/seats`, `/seats/a/`, `//se%61ts/a` and `/SEATS/a` but not `/seatsx/`.
     pub prefixes: Vec<String>,
     /// The one tailnet login that may read them, as `Tailscale-User-Login` carries it.
     pub login: String,
@@ -86,7 +86,11 @@ impl Private {
     fn covers(&self, segs: &[String]) -> bool {
         self.prefixes.iter().any(|p| {
             let want: Vec<&str> = p.split('/').filter(|s| !s.is_empty()).collect();
-            !want.is_empty() && segs.len() >= want.len() && want.iter().zip(segs).all(|(w, s)| w == s)
+            // in any case: on a case-insensitive filesystem (a Mac's, by default) `SEATS/a` opens `seats/a`, so it is held the same.
+            // Folded as lower, upper, then lower, so U+017F (long s) and U+212A (Kelvin sign) fold too, and U+1E9E (capital sharp s)
+            // and U+00DF reach "ss" as APFS folds them: a wider match only ever refuses more.
+            let fold = |s: &str| s.to_lowercase().to_uppercase().to_lowercase();
+            !want.is_empty() && segs.len() >= want.len() && want.iter().zip(segs).all(|(w, s)| fold(w) == fold(s))
         })
     }
 }
@@ -944,7 +948,9 @@ fn file(site: &Site, req: &Request, path: &str, now: i64) -> Response {
     if segs.iter().any(|s| *s == "." || *s == ".." || s.contains('\0') || s.contains('\\')) {
         return Response::text(400, "no . or .. segments");
     }
-    if segs == [page::ACTS] {
+    // the file is found with the empty segments dropped (`//_acts.json` is `_acts.json`), so every check is made on that path too
+    let at: Vec<&str> = segs.iter().copied().filter(|s| !s.is_empty()).collect();
+    if at == [page::ACTS] {
         return Response::text(404, "no such fold or file");
     }
     let mut fp = site.root.clone();
@@ -985,7 +991,9 @@ fn file(site: &Site, req: &Request, path: &str, now: i64) -> Response {
             bytes = p.replacen("</ol></main>", &row, 1).into_bytes();
         }
     }
-    let class = if site.no_store.iter().any(|p| rel[1..].starts_with(p.as_str())) {
+    // `/` after it, so a prefix `sign/` covers the directory `sign` as well as what is under it
+    let joined = format!("{}/", at.join("/"));
+    let class = if site.no_store.iter().any(|p| joined.starts_with(p.as_str())) {
         Class::NoStore
     } else if rel.contains("@sha256:") {
         Class::Immutable

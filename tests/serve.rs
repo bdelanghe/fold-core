@@ -687,3 +687,46 @@ fn a_private_prefix_is_read_by_one_login_alone() {
     );
     let _ = fs::remove_dir_all(&s.root);
 }
+
+/// The act map's refusal and the `--no-store` class hold for the path the file is read at, not its spelling: an empty segment
+/// (`//_acts.json`, `/_acts.json/`, `//sign/…`) is dropped when the file is found, so it is dropped before each check too.
+#[test]
+fn an_empty_segment_reaches_no_act_map_and_no_cached_live_state() {
+    let s = site("empty-segments");
+    fs::write(s.root.join("_acts.json"), "{\"needs/m/ack\":{\"cap\":\"chitin\",\"call\":\"ack\"}}\n").unwrap();
+    for t in ["/_acts.json", "//_acts.json", "/_acts.json/", "///_acts.json//", "/%2F_acts.json"] {
+        let r = respond(&s, &req("GET", t, &[], ""));
+        assert_eq!(r.status, 404, "{t}: the act map is never served");
+        assert!(!String::from_utf8_lossy(&r.body).contains("chitin"), "{t}: the act map's bytes were served");
+    }
+    for t in ["/sign/pending.json", "//sign/pending.json", "/sign//pending.json", "/%2Fsign/pending.json"] {
+        let r = respond(&s, &req("GET", t, &[], ""));
+        assert_eq!(r.status, 200, "{t}");
+        assert_eq!(r.header("Cache-Control"), Some("no-store"), "{t}: live state is never stored");
+        assert_eq!(r.header("ETag"), None, "{t}: live state carries no validator");
+    }
+    let _ = fs::remove_dir_all(&s.root);
+}
+
+/// A private prefix on a case-insensitive filesystem (APFS and HFS+ by default, so a Mac's): `/SEATS/a/` opens the same files as
+/// `/seats/a/`, so it is gated the same. Here (Linux) the file is not there under the other case, so the gate is what is held:
+/// another login gets 403 for every casing of the prefix, never a 404 or the page.
+#[test]
+fn a_private_prefix_holds_whatever_case_the_path_is_typed_in() {
+    let mut s = site("private-case");
+    let f = s.root.join("seats/a/index.html");
+    fs::create_dir_all(f.parent().unwrap()).unwrap();
+    fs::write(&f, "<!doctype html><title>a</title><main><h1>a</h1></main>\n").unwrap();
+    s.private = Some(Private { prefixes: vec!["seats/".into()], login: ME.into(), host: HOST.into() });
+    let eve = [("Tailscale-User-Login", Some("eve@example.com")), ("Sec-Fetch-Site", Some("none")), ("Content-Type", None)];
+    for t in ["/seats/a/", "/SEATS/a/", "/Seats/a/", "/sE%41ts/a/", "/comment/SEATS/a/", "/%C5%BFeats/a/"] {
+        assert_eq!(answer(&s, &from_me("GET", t, "", &eve), NOW).0.status, 403, "{t}: another login is refused");
+    }
+    assert_eq!(answer(&s, &from_me("GET", "/SEATSX/", "", &eve), NOW).0.status, 404, "a path that only starts the same is the tailnet's");
+    // APFS folds U+1E9E (capital sharp s) and U+00DF (sharp s) to "ss": a prefix holding ss is held for them too.
+    s.private = Some(Private { prefixes: vec!["seats/".into(), "sessions/".into()], login: ME.into(), host: HOST.into() });
+    for t in ["/se%E1%BA%9Eions/a/", "/se%C3%9Fions/a/", "/SESSIONS/a/"] {
+        assert_eq!(answer(&s, &from_me("GET", t, "", &eve), NOW).0.status, 403, "{t}: another login is refused");
+    }
+    let _ = fs::remove_dir_all(&s.root);
+}
