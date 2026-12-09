@@ -513,7 +513,9 @@ fn a_refusal_that_echoes_a_secret_across_the_cut_shows_none_of_it() {
     });
     let filer = ClaxFiler::new(format!("http://127.0.0.1:{port}"), QUEUE.into(), "https://phobos.example.ts.net".into(), ME.into(), Box::new(Stub::default()));
     let c = Comment { external_id: "x".into(), url: "https://x/".into(), title: "t".into(), body: "b".into() };
-    let e = filer.file_with(&c, &[0x42; 32], 1_760_000_000, "AAECAwQFBgcICQoLDA0ODw", "fold-b").unwrap_err();
+    // nothing here reads the signature, so the nonce is a fresh one, as in production
+    let nonce = fold_core::sig::nonce().unwrap();
+    let e = filer.file_with(&c, &[0x42; 32], 1_760_000_000, &nonce, "fold-b").unwrap_err();
     assert!(e.starts_with("clax answered 403"), "{e}");
     assert!(!e.contains("cxr_"), "no part of the token in an error: {e}");
 }
