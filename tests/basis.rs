@@ -163,10 +163,7 @@ fn basis_says_acks_and_asks_through_chitin_and_the_asks_file() {
         (o.status.code(), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
     };
     assert_eq!(run(&["say", "bobby", "slice 1 is up", "--ref", "needs"]).1, "say --as seat-a --meta ref=basis:needs bobby slice 1 is up\n");
-    assert_eq!(
-        run(&["say", "bobby", "hi", "--in-reply-to", "m1", "--as", "seat-b"]).1,
-        "say --as seat-b --meta ref=basis --in-reply-to m1 bobby hi\n"
-    );
+    assert_eq!(run(&["say", "bobby", "hi", "--in-reply-to", "m1", "--as", "seat-b"]).1, "say --as seat-b --meta ref=basis --in-reply-to m1 bobby hi\n");
     let (code, out, err) = run(&["say", "bobby", "Approve: ship it"]);
     assert_eq!((code, out.as_str()), (Some(1), ""), "{err}");
     assert_eq!(run(&["ack", "m1", "done", "--why", "built"]).1, "ack m1 done --as seat-a --why built\n");

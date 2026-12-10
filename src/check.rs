@@ -53,11 +53,7 @@ pub fn doc(d: &Value) -> Result<(), Vec<String>> {
         errs.push("/: no children (a fold document has sections)".into());
     }
     walk(d, "", &mut errs);
-    if errs.is_empty() {
-        Ok(())
-    } else {
-        Err(errs)
-    }
+    if errs.is_empty() { Ok(()) } else { Err(errs) }
 }
 
 fn walk(node: &Value, path: &str, errs: &mut Vec<String>) {

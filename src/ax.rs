@@ -174,7 +174,9 @@ fn act_form(node: &Value, act: &Value, path: &[String], key: &str, one: bool) ->
     let cap = js::string(get(act, "cap"));
     let intent = crate::needs::intent_of(act);
     let passkey = matches!(cap.trim(), "webauthn" | "approve") && (truthy(get(node, "href")) || intent.is_some());
-    let push = (cap.trim() == "push").then(|| js::string(get(act, "call"))).filter(|c| crate::needs::PUSH_ACTS.iter().any(|(p, _)| p == c));
+    let push = (cap.trim() == "push")
+        .then(|| js::string(get(act, "call")))
+        .filter(|c| crate::needs::PUSH_ACTS.iter().any(|(p, _)| p == c));
     let (method, action, fields) = if push.is_some() {
         ("get", "".into(), vec![])
     } else if passkey {

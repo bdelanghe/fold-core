@@ -140,12 +140,7 @@ fn a_live_item_is_a_fold_with_two_passkey_verdicts() {
     );
     let html: Value = serde_json::from_str(&fold_core::wasm::html_text(&tree.to_string())).unwrap();
     let html = html["html"].as_str().unwrap();
-    assert!(
-        html.contains(&format!(
-            "<form class=\"act\" aria-label=\"Sign with passkey\" method=\"get\" action=\"\" data-intent=\"{ID}\" data-call=\"approve\">"
-        )),
-        "{html}"
-    );
+    assert!(html.contains(&format!("<form class=\"act\" aria-label=\"Sign with passkey\" method=\"get\" action=\"\" data-intent=\"{ID}\" data-call=\"approve\">")), "{html}");
     assert!(
         html.contains(&format!(
             "aria-label=\"Decline with passkey\" method=\"get\" action=\"\" data-intent=\"{ID}\" data-call=\"decline\">"
@@ -316,18 +311,11 @@ fn needs_json_is_read_from_chitin_once_per_window_and_shared() {
         let (res, _) = answer(&s, &from_me("GET", "/needs.json", "", &[]), NOW);
         assert_eq!(res.status, 200);
     }
-    assert_eq!(
-        stub.calls.lock().unwrap().iter().filter(|c| c.starts_with("pending")).count(),
-        1,
-        "three reads in the window ran chitin once"
-    );
+    assert_eq!(stub.calls.lock().unwrap().iter().filter(|c| c.starts_with("pending")).count(), 1, "three reads in the window ran chitin once");
     *stub.list.lock().unwrap() = Some(json!([]));
     let (res, _) = answer(&s, &from_me("GET", "/needs.json", "", &[]), NOW);
     let body: Value = serde_json::from_slice(&res.body).unwrap();
-    assert!(
-        !body["waiting"].as_array().unwrap().is_empty(),
-        "inside the window the kept answer is served, so the emptied list is not seen yet"
-    );
+    assert!(!body["waiting"].as_array().unwrap().is_empty(), "inside the window the kept answer is served, so the emptied list is not seen yet");
     *s.acting.as_ref().unwrap().pending.lock().unwrap() = None; // the window has passed
     let (res, _) = answer(&s, &from_me("GET", "/needs.json", "", &[]), NOW);
     let body: Value = serde_json::from_slice(&res.body).unwrap();
@@ -453,11 +441,7 @@ fn push_routes_hand_a_subscription_to_chitin_for_the_one_login_only() {
         ("the key a device subscribes with", &on, from_me("GET", "/push/key", "", &[])),
         ("not sent here: no route", &off, from_me("GET", "/push/key", "", &[])),
         ("subscribe: handed to chitin cut to endpoint and keys", &on, from_me("POST", "/push/subscribe", sub, &[])),
-        (
-            "subscribe: no tailnet login: refused, chitin never runs",
-            &on,
-            from_me("POST", "/push/subscribe", sub, &[("Tailscale-User-Login", None)]),
-        ),
+        ("subscribe: no tailnet login: refused, chitin never runs", &on, from_me("POST", "/push/subscribe", sub, &[("Tailscale-User-Login", None)])),
         ("subscribe: another login", &on, from_me("POST", "/push/subscribe", sub, &[("Tailscale-User-Login", Some("eve@example.com"))])),
         ("subscribe: cross-site", &on, from_me("POST", "/push/subscribe", sub, &[("Sec-Fetch-Site", Some("cross-site"))])),
         (
