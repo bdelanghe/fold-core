@@ -72,20 +72,20 @@ fn only_what_is_read_and_what_changed_is_evaluated() {
 
     // a2 changes waiting-irrelevant data (done -> done, new version): approvals re-evaluates, its output is the same, needs is only revalidated
     let (id, ver) = n.set("v:a2", "done");
-    out.push_str(&format!("4 feed seq 1 {id}@{ver}: {:?}\n", m.feed(1, &[(&id, &ver)])));
+    out.push_str(&format!("4 feed seq 1 {id}@{ver}: {:?}\n", m.feed(0, 1, &[(&id, &ver)])));
     step(&mut out, "4 read after a cutoff", &n, &mut m, "needs");
 
     // a1 changes for real: approvals and needs re-evaluate, asks is a hit
     let (id, ver) = n.set("v:a1", "done");
-    out.push_str(&format!("5 feed seq 2 {id}@{ver}: {:?}\n", m.feed(2, &[(&id, &ver)])));
+    out.push_str(&format!("5 feed seq 2 {id}@{ver}: {:?}\n", m.feed(1, 2, &[(&id, &ver)])));
     step(&mut out, "5 read after a real change", &n, &mut m, "needs");
 
-    out.push_str(&format!("6 redelivered seq 2: {:?}\n", m.feed(2, &[("v:a1", "2")])));
+    out.push_str(&format!("6 redelivered seq 2: {:?}\n", m.feed(1, 2, &[("v:a1", "2")])));
     step(&mut out, "6 read after a redelivery", &n, &mut m, "needs");
 
     // seq 3 never arrives; seq 4 does: the feed lost changes, so nothing is trusted and everything is re-read lazily
     n.set("v:q1", "answered");
-    out.push_str(&format!("7 feed seq 4 after 2: {:?}\n", m.feed(4, &[])));
+    out.push_str(&format!("7 feed seq 4 after 2: {:?}\n", m.feed(3, 4, &[])));
     step(&mut out, "7 read after a gap", &n, &mut m, "needs");
     step(&mut out, "7 and again", &n, &mut m, "needs");
 
@@ -98,7 +98,53 @@ fn only_what_is_read_and_what_changed_is_evaluated() {
         std::fs::write(path, &out).unwrap();
     }
     assert_eq!(out, std::fs::read_to_string(path).expect("run with FOLD_BLESS=1 once"));
-    assert!(matches!(m.feed(9, &[]), Fed::Gap { from: 4, to: 9 }));
+    assert!(matches!(m.feed(8, 9, &[]), Fed::Gap { from: 4, to: 9 }));
+}
+
+/// change_seq moves once per statement, so one batch may span many: a batch that starts where the memo is applies however
+/// far it jumps, and redelivering it (the first batch included) is a duplicate, not a gap.
+#[test]
+fn a_batch_applies_by_where_it_starts_not_by_how_far_it_jumps() {
+    let n = Needs { vertices: RefCell::new(BTreeMap::new()), log: RefCell::new(Vec::new()) };
+    let mut m = Memo::new();
+    for (id, v) in [("v:a1", "waiting"), ("v:a2", "done"), ("v:q1", "open")] {
+        n.set(id, v);
+    }
+    assert_eq!(m.get("needs/asks", &n).unwrap(), "open");
+    let (id, ver) = n.set("v:q1", "answered");
+    assert_eq!(m.feed(0, 5, &[(&id, &ver)]), Fed::Applied(vec!["needs/asks".to_string()]));
+    assert_eq!(m.feed(0, 5, &[(&id, &ver)]), Fed::Duplicate);
+    assert_eq!(m.feed(5, 5, &[]), Fed::Applied(vec![]));
+    assert_eq!(m.seq(), 5);
+    assert_eq!(m.get("needs/asks", &n).unwrap(), "answered");
+}
+
+/// A dirty node is revalidated against the version the feed reported, not one another node fetched from a lagging source:
+/// that read must not make the stale node look current again.
+#[test]
+fn a_lagging_read_does_not_revalidate_a_node_the_feed_dirtied() {
+    let n = Needs { vertices: RefCell::new(BTreeMap::new()), log: RefCell::new(Vec::new()) };
+    let mut m = Memo::new();
+    for (id, v) in [("v:a1", "waiting"), ("v:a2", "done"), ("v:q1", "open")] {
+        n.set(id, v);
+    }
+    assert_eq!(m.get("needs/asks", &n).unwrap(), "open");
+    let (id, ver) = n.set("v:q1", "answered");
+    assert_eq!(m.feed(0, 1, &[(&id, &ver)]), Fed::Applied(vec!["needs/asks".to_string()]));
+    struct Lagging<'a>(&'a Needs);
+    impl Eval for Lagging<'_> {
+        fn eval(&self, key: &str, r: &mut Reader) -> Result<String, String> {
+            match key {
+                "lag/q1" => {
+                    r.input("v:q1", "1");
+                    Ok("open".to_string())
+                }
+                _ => self.0.eval(key, r),
+            }
+        }
+    }
+    assert_eq!(m.get("lag/q1", &Lagging(&n)).unwrap(), "open");
+    assert_eq!(m.get("needs/asks", &n).unwrap(), "answered");
 }
 
 /// A node that read an input at version 1 is still marked dirty when another node read version 2 straight from facto
@@ -123,6 +169,6 @@ fn a_reader_of_an_old_version_is_dirtied_even_after_another_read_the_new_one() {
         }
     }
     assert_eq!(m.get("direct/q1", &Direct(&n)).unwrap(), "answered");
-    assert_eq!(m.feed(1, &[(&id, &ver)]), Fed::Applied(vec!["needs/asks".to_string()]));
+    assert_eq!(m.feed(0, 1, &[(&id, &ver)]), Fed::Applied(vec!["needs/asks".to_string()]));
     assert_eq!(m.get("needs/asks", &n).unwrap(), "answered");
 }

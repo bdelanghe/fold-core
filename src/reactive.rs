@@ -51,6 +51,7 @@ pub struct Stats {
 #[derive(Default)]
 pub struct Memo {
     seq: u64,
+    /// input id -> the version the feed last reported. Only `feed` writes it: a version a caller fetched may lag the feed.
     inputs: BTreeMap<String, String>,
     entries: BTreeMap<String, Entry>,
     /// input id or node key -> the nodes that read it at their last evaluation
@@ -73,7 +74,6 @@ pub fn version_of(out: &str) -> String {
 impl Reader<'_> {
     /// Read an input (a facto vertex) at the version the caller fetched it at; returns nothing, the data is the caller's.
     pub fn input(&mut self, id: &str, version: &str) {
-        self.memo.inputs.insert(id.to_string(), version.to_string());
         self.reads.push(Read { id: id.to_string(), version: version.to_string() });
     }
 
@@ -104,13 +104,15 @@ impl Memo {
         self.readers.get(id).map(|s| s.iter().cloned().collect()).unwrap_or_default()
     }
 
-    /// Apply one batch of the change feed: `seq` is the graph's change_seq after the batch; `changed` the (id, new version)
-    /// pairs. Marks readers dirty (transitively); evaluates nothing.
-    pub fn feed(&mut self, seq: u64, changed: &[(&str, &str)]) -> Fed {
-        if seq <= self.seq && self.seq != 0 {
+    /// Apply one batch of the change feed: `after` is the change_seq the batch was asked from (`changes?after=N`), `seq`
+    /// the graph's change_seq after it, `changed` the (id, new version) pairs. change_seq moves once per statement, so a
+    /// batch may span many: it applies when it starts where the memo is (`after == self.seq`), is a redelivery when it
+    /// starts before, and is a gap (changes lost) when it starts after. Marks readers dirty (transitively); evaluates nothing.
+    pub fn feed(&mut self, after: u64, seq: u64, changed: &[(&str, &str)]) -> Fed {
+        if after < self.seq {
             return Fed::Duplicate;
         }
-        if self.seq != 0 && seq != self.seq + 1 {
+        if after > self.seq {
             let gap = Fed::Gap { from: self.seq, to: seq };
             self.seq = seq;
             self.inputs.clear();
@@ -171,6 +173,7 @@ impl Memo {
                 let now = if self.entries.contains_key(&r.id) {
                     self.get_in(&r.id, ev, stack)?.1
                 } else {
+                    // only the feed says an input is current; one it never reported counts as changed
                     self.inputs.get(&r.id).cloned().unwrap_or_default()
                 };
                 if now != r.version {
