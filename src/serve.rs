@@ -61,6 +61,58 @@ pub struct Site {
     pub acting: Option<Acting>,
     /// Whom `POST report-token` mints Clax reporter tokens for (report.rs), if anyone: without it, the route says reporting is off.
     pub reporting: Option<Reporting>,
+    /// The paths only one person may read (`fold serve --private`), if any: without it, every path is read by any tailnet peer.
+    pub private: Option<Private>,
+}
+
+/// Paths under the mount that only one person may read (`fold serve --private <prefix>... --private-as <login> --private-host
+/// <host>`), for content that is theirs alone (a seat's conversation: RECOMMEND-consultant-2026-11-01-chats-in-fold-viewer §3,
+/// Bobby ecc464a7). A request for anything under a prefix (its file, its act route, its comment page) must come as [`front`]'s
+/// writes do, loopback, that login and through serve to that host, or it is refused 403 before the path is looked at, so a
+/// refusal says nothing of what is there. A read is not held to same-origin: a typed URL or a bookmark carries no `Origin`, and
+/// a read changes nothing. What it serves is `private, no-cache`.
+pub struct Private {
+    /// Each a path under the mount (`seats/`), matched whole segment by whole segment once the path is percent-decoded and its
+    /// empty segments dropped, so `seats` covers `/seats`, `/seats/a/`, `//se%61ts/a` and `/SEATS/a` but not `/seatsx/`.
+    pub prefixes: Vec<String>,
+    /// The one tailnet login that may read them, as `Tailscale-User-Login` carries it.
+    pub login: String,
+    /// The host the pages are served at.
+    pub host: String,
+}
+
+impl Private {
+    /// Whether the fold or file at `segs` (decoded, no empty segments) is under a prefix.
+    fn covers(&self, segs: &[String]) -> bool {
+        self.prefixes.iter().any(|p| {
+            let want: Vec<&str> = p.split('/').filter(|s| !s.is_empty()).collect();
+            // in any case: on a case-insensitive filesystem (a Mac's, by default) `SEATS/a` opens `seats/a`, so it is held the same.
+            // Folded as lower, upper, then lower, so U+017F (long s) and U+212A (Kelvin sign) fold too, and U+1E9E (capital sharp s)
+            // and U+00DF reach "ss" as APFS folds them: a wider match only ever refuses more.
+            let fold = |s: &str| s.to_lowercase().to_uppercase().to_lowercase();
+            !want.is_empty() && segs.len() >= want.len() && want.iter().zip(segs).all(|(w, s)| fold(w) == fold(s))
+        })
+    }
+}
+
+/// The fold or file a request is for, as decoded segments with the empties dropped: its act route's and its comment page's fold
+/// too. None when a segment does not decode (the route it reaches refuses that itself) or is `.` or `..`.
+fn reached(path: &str) -> Option<Vec<String>> {
+    let rest = path.strip_prefix("/act/").or_else(|| path.strip_prefix(COMMENT)).unwrap_or(path);
+    let segs: Vec<String> = rest.split('/').filter(|s| !s.is_empty()).map(decode).collect::<Option<_>>()?;
+    // a decoded segment may hold `/` (an id's `%2F`): split it too, so `seats%2Fa` is `seats/a`
+    let segs: Vec<String> = segs.iter().flat_map(|s| s.split('/')).filter(|s| !s.is_empty()).map(str::to_string).collect();
+    (!segs.iter().any(|s| s == "." || s == "..")).then_some(segs)
+}
+
+/// The refusal of a private path to anyone else, or None when the request may go on.
+fn gate(site: &Site, req: &Request, path: &str) -> Option<Response> {
+    let p = site.private.as_ref()?;
+    // a path that will not resolve is held as private: it fails closed, and its route would refuse it anyway
+    if reached(path).is_some_and(|segs| !p.covers(&segs)) {
+        return None;
+    }
+    who(req, &p.login, &p.host).err().map(|why| Response::text(403, why))
 }
 
 /// The one person this server may act for, and how (`fold serve --act-as --act-host --act-key --chitin`).
@@ -82,6 +134,10 @@ pub struct Acting {
     /// The chitin seat Needs-you records are published as (`--notify-as`, a producer chitin's notify-sink pushes for), if any:
     /// without it, no notification is sent and the push routes say so.
     pub notify_as: Option<String>,
+    /// The last `needs.json` answer and when chitin gave it ([`NEEDS_FRESH`]): every reader in that window gets this copy, and
+    /// readers that arrive while chitin runs wait for its one answer instead of starting a chitin each (2026-11-08: a Basis window
+    /// polling under load spawned a chitin per read, they timed out, the page retried, the load rose).
+    pub pending: std::sync::Mutex<Option<(std::time::Instant, serde_json::Value)>>,
 }
 
 /// How a resource may be cached (item 23's table), by its path.
@@ -202,6 +258,9 @@ pub fn respond(site: &Site, req: &Request) -> Response {
 /// One request's answer at `now` (unix seconds), and the line it leaves in the act log, if it reached the act route.
 pub fn answer(site: &Site, req: &Request, now: i64) -> (Response, Option<Value>) {
     let path = req.target.split(['?', '#']).next().unwrap_or("");
+    if let Some(no) = gate(site, req, path) {
+        return (no, None);
+    }
     if path == REPORT_TOKEN {
         return reporter_token(site, req, now);
     }
@@ -309,6 +368,21 @@ fn again(site: &Site, a: &Acting, path: &[String], login: &str, now: i64, status
 /// Who is asking, and through what, before anything is read: loopback (tailscale serve's front), the one `login` this server is
 /// for, through serve to `host`, and same-origin. The login on success; the refusal (always 403) and why, otherwise.
 fn front<'r>(req: &'r Request, login: &str, host: &str) -> Result<&'r str, &'static str> {
+    let who = who(req, login, host)?;
+    let origin = format!("https://{host}");
+    let same = match (req.header("Sec-Fetch-Site"), req.header("Origin")) {
+        (Some("same-origin"), o) => o.is_none_or(|o| o == origin),
+        (None, Some(o)) => o == origin,
+        _ => false,
+    };
+    if !same {
+        return Err("cross-site");
+    }
+    Ok(who)
+}
+
+/// [`front`] but for same-origin: loopback, the one `login`, through serve to `host` (a private read, [`Private`]).
+fn who<'r>(req: &'r Request, login: &str, host: &str) -> Result<&'r str, &'static str> {
     if !req.peer.is_some_and(|p| p.is_loopback()) {
         return Err("not from the tailnet front");
     }
@@ -321,15 +395,6 @@ fn front<'r>(req: &'r Request, login: &str, host: &str) -> Result<&'r str, &'sta
     }
     if req.header("X-Forwarded-Proto") != Some("https") || req.header("X-Forwarded-Host") != Some(host) {
         return Err("not through tailscale serve");
-    }
-    let origin = format!("https://{host}");
-    let same = match (req.header("Sec-Fetch-Site"), req.header("Origin")) {
-        (Some("same-origin"), o) => o.is_none_or(|o| o == origin),
-        (None, Some(o)) => o == origin,
-        _ => false,
-    };
-    if !same {
-        return Err("cross-site");
     }
     Ok(who)
 }
@@ -517,6 +582,9 @@ fn comment(site: &Site, req: &Request, now: i64) -> (Response, Option<Value>) {
 /// Needs you, live (src/needs.rs): what waits for the title's signature, read from chitin on each request, under the mount.
 pub const NEEDS: &str = "/needs.json";
 
+/// How long one chitin answer serves every `needs.json` reader (single-flight: one chitin at a time, its answer shared).
+pub const NEEDS_FRESH: std::time::Duration = std::time::Duration::from_secs(3);
+
 /// Whom the live Needs you reads for, if anyone: the acting login and the `--needs-as` title.
 fn needs_for(site: &Site) -> Option<(&Acting, &str)> {
     let a = site.acting.as_ref()?;
@@ -535,10 +603,21 @@ fn needs(site: &Site, req: &Request) -> Response {
     if let Err(why) = front(req, &a.login, &a.host) {
         return Response::text(403, why).with("Cache-Control", "no-store");
     }
-    match a.actor.pending(title) {
-        Ok(p) => json_answer(200, &crate::needs::answer(title, &crate::needs::waiting(&p, title), a.notify_as.is_some())),
-        Err(e) => json_answer(502, &json!({ "error": format!("chitin did not list them: {}", e.chars().filter(|c| !c.is_control()).take(200).collect::<String>()) })),
-    }
+    // One chitin at a time: the lock is held across the read, so readers that arrive meanwhile wait for this answer and then
+    // find it fresh. A failure is not kept; the next reader asks again.
+    let mut kept = a.pending.lock().unwrap_or_else(|e| e.into_inner());
+    let p = match kept.as_ref().filter(|(at, _)| at.elapsed() < NEEDS_FRESH) {
+        Some((_, p)) => p.clone(),
+        None => match a.actor.pending(title) {
+            Ok(p) => {
+                *kept = Some((std::time::Instant::now(), p.clone()));
+                p
+            }
+            Err(e) => return json_answer(502, &json!({ "error": format!("chitin did not list them: {}", e.chars().filter(|c| !c.is_control()).take(200).collect::<String>()) })),
+        },
+    };
+    drop(kept);
+    json_answer(200, &crate::needs::answer(title, &crate::needs::waiting(&p, title), a.notify_as.is_some()))
 }
 
 /// Needs you's notifications, under the mount: `push/key` (GET: the VAPID public key a device subscribes with), `push/subscribe`
@@ -848,6 +927,19 @@ fn not_yet(site: &Site, fold: &[String]) -> Response {
     r
 }
 
+/// A fold path that arrived still carrying the mount (`/fold/needs/approvals/needs-sign-<id>/`) and names no file, as the viewer's
+/// own location for it (`/#/needs/approvals/needs-sign-<id>`). Such a request reaches this server only from a host that serves the
+/// site at its root (Basis, `https://basis.<tailnet>.ts.net/`: tailscale serve strips nothing there), and a pushed notice's url is
+/// such a path (needs.rs `notice`: chitin takes only a `/fold/` path, no fragment), so opening it as a link lands on the item in the
+/// viewer instead of a 404. Each step plain (the service worker's rule, sw.js `itemUrl`), at most 8; anything else stays a 404.
+fn viewer_link(site: &Site, rel: &str) -> Option<String> {
+    let mount = site.mount.trim_end_matches('/');
+    let tail = rel.strip_prefix(mount).filter(|_| !mount.is_empty())?.strip_prefix('/')?;
+    let steps: Vec<&str> = tail.split('/').filter(|s| !s.is_empty()).collect();
+    let plain = |s: &&str| s.len() <= 80 && *s != "." && *s != ".." && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._~-".contains(&b));
+    (!steps.is_empty() && steps.len() <= 8 && steps.iter().all(plain)).then(|| format!("/#/{}", steps.join("/")))
+}
+
 fn file(site: &Site, req: &Request, path: &str, now: i64) -> Response {
     let Some(rel) = decode(path).filter(|p| p.starts_with('/')) else {
         return Response::text(400, "not a path");
@@ -856,7 +948,9 @@ fn file(site: &Site, req: &Request, path: &str, now: i64) -> Response {
     if segs.iter().any(|s| *s == "." || *s == ".." || s.contains('\0') || s.contains('\\')) {
         return Response::text(400, "no . or .. segments");
     }
-    if segs == [page::ACTS] {
+    // the file is found with the empty segments dropped (`//_acts.json` is `_acts.json`), so every check is made on that path too
+    let at: Vec<&str> = segs.iter().copied().filter(|s| !s.is_empty()).collect();
+    if at == [page::ACTS] {
         return Response::text(404, "no such fold or file");
     }
     let mut fp = site.root.clone();
@@ -871,7 +965,10 @@ fn file(site: &Site, req: &Request, path: &str, now: i64) -> Response {
         fp.push("index.html");
     }
     let (Ok(mut bytes), Ok(meta)) = (fs::read(&fp), fs::metadata(&fp)) else {
-        return Response::text(404, "no such fold or file");
+        return match viewer_link(site, &rel) {
+            Some(to) => Response::new(302).with("Location", to).with("Cache-Control", "no-store"),
+            None => Response::text(404, "no such fold or file"),
+        };
     };
     let page = content_type(&fp).starts_with("text/html");
     // A page with an act: its tokens filled for whoever asks, if it is the person this server acts for, and its status said.
@@ -894,7 +991,9 @@ fn file(site: &Site, req: &Request, path: &str, now: i64) -> Response {
             bytes = p.replacen("</ol></main>", &row, 1).into_bytes();
         }
     }
-    let class = if site.no_store.iter().any(|p| rel[1..].starts_with(p.as_str())) {
+    // `/` after it, so a prefix `sign/` covers the directory `sign` as well as what is under it
+    let joined = format!("{}/", at.join("/"));
+    let class = if site.no_store.iter().any(|p| joined.starts_with(p.as_str())) {
         Class::NoStore
     } else if rel.contains("@sha256:") {
         Class::Immutable
@@ -909,7 +1008,8 @@ fn file(site: &Site, req: &Request, path: &str, now: i64) -> Response {
     };
     let asof: DateTime<Utc> = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH).into();
     let mut r = validated(req, class, content_type(&fp), bytes, asof);
-    if private && class == Class::Page {
+    let mine = site.private.as_ref().is_some_and(|p| reached(path).is_none_or(|s| p.covers(&s)));
+    if class != Class::NoStore && (mine || (private && class == Class::Page)) {
         r.headers.iter_mut().filter(|(k, _)| k == "Cache-Control").for_each(|(_, v)| *v = "private, no-cache".into());
     }
     r

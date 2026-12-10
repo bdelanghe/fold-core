@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use fold_core::act::{self, Actor, Done};
-use fold_core::serve::{answer, respond, run, Acting, Request, Site};
+use fold_core::serve::{answer, respond, run, Acting, Private, Request, Site};
 use serde_json::{json, Value};
 
 /// A served directory with one file of each class, every mtime 2026-10-30T12:00:00Z so Last-Modified and asof hold still.
@@ -35,7 +35,7 @@ fn site(name: &str) -> Site {
         fs::write(&f, body).unwrap();
         fs::File::options().write(true).open(&f).unwrap().set_modified(t).unwrap();
     }
-    Site { root, mount: "/fold".into(), no_store: vec!["sign/".into()], acting: None, reporting: None }
+    Site { root, mount: "/fold".into(), no_store: vec!["sign/".into()], acting: None, reporting: None, private: None }
 }
 
 fn req(method: &str, target: &str, headers: &[(&str, &str)], body: &str) -> Request {
@@ -113,6 +113,32 @@ fn every_resource_class_has_its_headers() {
     }
     assert!(page == fs::read(&path).unwrap_or_default(), "goldens/serve/act.html is stale (FOLD_BLESS=1 cargo test --test serve)");
     let _ = fs::remove_dir_all(&s.root);
+}
+
+/// A pushed notice's url (needs.rs `notice`, `https://<host>/fold/needs/approvals/needs-sign-<id>/`) opened as a plain link on a
+/// host that serves the site at its root (Basis): the request still carries the mount and no file holds it, so it goes to the
+/// viewer's own location for that item, where its row is, instead of a 404. Anything that isn't such a path stays a 404.
+#[test]
+fn a_notice_url_opened_as_a_link_goes_to_the_items_row_in_the_viewer() {
+    let s = site("viewer-link");
+    let at = |target: &str| {
+        let r = respond(&s, &req("GET", target, &[], ""));
+        (r.status, r.header("Location").map(str::to_string))
+    };
+    assert_eq!(at("/fold/needs/approvals/needs-sign-0123456789ab/"), (302, Some("/#/needs/approvals/needs-sign-0123456789ab".into())));
+    assert_eq!(at("/fold/needs"), (302, Some("/#/needs".into())));
+    assert_eq!(respond(&s, &req("GET", "/fold/needs/", &[], "")).header("Cache-Control"), Some("no-store"));
+    // not under the mount, the mount alone, a step that isn't plain, or too deep: still no such fold
+    for t in ["/needs/approvals/x/", "/fold/", "/folder/x/", "/fold/a%20b/", "/fold/a/b/c/d/e/f/g/h/i/"] {
+        assert_eq!(at(t), (404, None), "{t}");
+    }
+    // a file that is there is served as before, mount or not
+    assert_eq!(at("/view.js").0, 200);
+    // a site served at the root has no mount to strip: every missing file is a 404
+    let root = Site { mount: "/".into(), ..site("viewer-link-root") };
+    assert_eq!(respond(&root, &req("GET", "/needs/x/", &[], "")).status, 404);
+    let _ = fs::remove_dir_all(&s.root);
+    let _ = fs::remove_dir_all(&root.root);
 }
 
 /// Live nodes (BRIEF-stint-2026-11-03-basis-live-folds Part A): each fold's `nodes/<id>.json` and their index `nodes/`, revalidated
@@ -338,8 +364,8 @@ fn acting_site(name: &str, stub: &Stub) -> Site {
         fs::create_dir_all(f.parent().unwrap()).unwrap();
         fs::write(&f, p["html"].as_str().or(p["json"].as_str()).unwrap()).unwrap();
     }
-    let acting = Acting { login: ME.into(), host: HOST.into(), key: KEY.to_vec(), actor: Box::new(stub.clone()), spent: Default::default(), needs_as: None, notify_as: None };
-    Site { root, mount: "/fold".into(), no_store: vec![], acting: Some(acting), reporting: None }
+    let acting = Acting { login: ME.into(), host: HOST.into(), key: KEY.to_vec(), actor: Box::new(stub.clone()), spent: Default::default(), needs_as: None, notify_as: None, pending: Default::default() };
+    Site { root, mount: "/fold".into(), no_store: vec![], acting: Some(acting), reporting: None, private: None }
 }
 
 /// A request as tailscale serve hands one on from ME's own page: loopback, ME's login, through serve, same-origin.
@@ -582,4 +608,125 @@ fn the_e2e_site_is_what_site_writes() {
         }
         assert!(fs::read_to_string(&f).ok().as_deref() == Some(want), "{} is stale (FOLD_BLESS=1 cargo test --test serve)", f.display());
     }
+}
+
+/// `fold serve --private seats/` (Bobby ecc464a7): every path under it, its file, its act route and its comment page, read only by
+/// ME through serve, and 403 before anything is looked at for anyone else, so a refusal says nothing of what is there (no 301, no
+/// 404). The rest of the site is the tailnet's as before. Held in goldens/serve/private.json.
+#[test]
+fn a_private_prefix_is_read_by_one_login_alone() {
+    let mut s = site("private");
+    for (p, body) in [
+        ("seats/claude-break-glass/index.html", "<!doctype html><title>claude-break-glass — Seats</title><main><h1>claude-break-glass</h1></main>\n"),
+        ("seats/claude-break-glass/page.json", "{\"title\":\"claude-break-glass\"}\n"),
+        ("seatsx/index.html", "<!doctype html><title>Not seats</title><main><h1>Not seats</h1></main>\n"),
+    ] {
+        let f = s.root.join(p);
+        fs::create_dir_all(f.parent().unwrap()).unwrap();
+        fs::write(&f, body).unwrap();
+        let t = SystemTime::UNIX_EPOCH + Duration::from_secs(1_793_361_600);
+        fs::File::options().write(true).open(&f).unwrap().set_modified(t).unwrap();
+    }
+    s.private = Some(Private { prefixes: vec!["seats/".into()], login: ME.into(), host: HOST.into() });
+    // a read as tailscale serve hands one on: a typed URL, so no Sec-Fetch-Site of same-origin and no body
+    let read = |method: &str, target: &str, change: &[(&str, Option<&str>)]| {
+        let mut c: Vec<(&str, Option<&str>)> = vec![("Sec-Fetch-Site", Some("none")), ("Content-Type", None)];
+        c.extend_from_slice(change);
+        from_me(method, target, "", &c)
+    };
+    let page = "/seats/claude-break-glass/";
+    let etag = answer(&s, &read("GET", page, &[]), NOW).0.header("ETag").unwrap().to_string();
+    let eve = [("Tailscale-User-Login", Some("eve@example.com"))];
+    let mut far = read("GET", page, &[]);
+    far.peer = Some("100.64.0.9".parse().unwrap());
+    let cases: Vec<(&str, Request)> = vec![
+        ("ME, a typed URL: served, private and revalidated", read("GET", page, &[])),
+        ("ME from a link on another site: a read is not held to same-origin", read("GET", page, &[("Sec-Fetch-Site", Some("cross-site"))])),
+        ("ME, a HEAD", read("HEAD", page, &[])),
+        ("ME, revalidated and unchanged: 304", read("GET", page, &[("If-None-Match", Some(&etag))])),
+        ("ME, its data document: private too", read("GET", "/seats/claude-break-glass/page.json", &[])),
+        ("ME, a directory without its slash: moves to it", read("GET", "/seats/claude-break-glass", &[])),
+        ("ME, nothing there: 404", read("GET", "/seats/gone/", &[])),
+        ("another login: 403", read("GET", page, &eve)),
+        ("no login: 403", read("GET", page, &[("Tailscale-User-Login", None)])),
+        ("not from loopback: 403", far),
+        ("not through serve: 403", read("GET", page, &[("X-Forwarded-Host", None)])),
+        ("another login, the prefix itself", read("GET", "/seats/", &eve)),
+        ("another login, a directory without its slash: 403, not a 301 that says it is there", read("GET", "/seats/claude-break-glass", &eve)),
+        ("another login, nothing there: 403, not a 404", read("GET", "/seats/gone/", &eve)),
+        ("another login, the prefix percent-encoded", read("GET", "/se%61ts/claude-break-glass/", &eve)),
+        ("another login, an empty segment first", read("GET", "//seats/claude-break-glass/", &eve)),
+        ("another login, the slash encoded within one segment", read("GET", "/seats%2Fclaude-break-glass/", &eve)),
+        ("another login, a segment that will not decode: held as private", read("GET", "/seats/%zz/", &eve)),
+        ("another login, its comment page", read("GET", "/comment/seats/claude-break-glass/", &eve)),
+        ("another login, an act on it", from_me("POST", "/act/seats/claude-break-glass/say", "token=", &eve)),
+        ("another login, a path that only starts the same: the tailnet's", read("GET", "/seatsx/", &eve)),
+        ("another login, the root: the tailnet's", read("GET", "/", &eve)),
+    ];
+    let got: Vec<Value> = cases
+        .iter()
+        .map(|(what, r)| {
+            let res = answer(&s, r, NOW).0;
+            json!({
+                "what": what,
+                "request": { "method": r.method, "target": r.target, "headers": r.headers, "peer": r.peer.map(|p| p.to_string()) },
+                "status": res.status,
+                "headers": res.headers,
+                "body_bytes": res.body.len(),
+            })
+        })
+        .collect();
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("goldens/serve/private.json");
+    let text = serde_json::to_string_pretty(&got).unwrap() + "\n";
+    if std::env::var("FOLD_BLESS").is_ok() {
+        fs::write(&path, &text).unwrap();
+    }
+    assert!(
+        text == fs::read_to_string(&path).unwrap_or_default(),
+        "goldens/serve/private.json is stale (FOLD_BLESS=1 cargo test --test serve)"
+    );
+    let _ = fs::remove_dir_all(&s.root);
+}
+
+/// The act map's refusal and the `--no-store` class hold for the path the file is read at, not its spelling: an empty segment
+/// (`//_acts.json`, `/_acts.json/`, `//sign/…`) is dropped when the file is found, so it is dropped before each check too.
+#[test]
+fn an_empty_segment_reaches_no_act_map_and_no_cached_live_state() {
+    let s = site("empty-segments");
+    fs::write(s.root.join("_acts.json"), "{\"needs/m/ack\":{\"cap\":\"chitin\",\"call\":\"ack\"}}\n").unwrap();
+    for t in ["/_acts.json", "//_acts.json", "/_acts.json/", "///_acts.json//", "/%2F_acts.json"] {
+        let r = respond(&s, &req("GET", t, &[], ""));
+        assert_eq!(r.status, 404, "{t}: the act map is never served");
+        assert!(!String::from_utf8_lossy(&r.body).contains("chitin"), "{t}: the act map's bytes were served");
+    }
+    for t in ["/sign/pending.json", "//sign/pending.json", "/sign//pending.json", "/%2Fsign/pending.json"] {
+        let r = respond(&s, &req("GET", t, &[], ""));
+        assert_eq!(r.status, 200, "{t}");
+        assert_eq!(r.header("Cache-Control"), Some("no-store"), "{t}: live state is never stored");
+        assert_eq!(r.header("ETag"), None, "{t}: live state carries no validator");
+    }
+    let _ = fs::remove_dir_all(&s.root);
+}
+
+/// A private prefix on a case-insensitive filesystem (APFS and HFS+ by default, so a Mac's): `/SEATS/a/` opens the same files as
+/// `/seats/a/`, so it is gated the same. Here (Linux) the file is not there under the other case, so the gate is what is held:
+/// another login gets 403 for every casing of the prefix, never a 404 or the page.
+#[test]
+fn a_private_prefix_holds_whatever_case_the_path_is_typed_in() {
+    let mut s = site("private-case");
+    let f = s.root.join("seats/a/index.html");
+    fs::create_dir_all(f.parent().unwrap()).unwrap();
+    fs::write(&f, "<!doctype html><title>a</title><main><h1>a</h1></main>\n").unwrap();
+    s.private = Some(Private { prefixes: vec!["seats/".into()], login: ME.into(), host: HOST.into() });
+    let eve = [("Tailscale-User-Login", Some("eve@example.com")), ("Sec-Fetch-Site", Some("none")), ("Content-Type", None)];
+    for t in ["/seats/a/", "/SEATS/a/", "/Seats/a/", "/sE%41ts/a/", "/comment/SEATS/a/", "/%C5%BFeats/a/"] {
+        assert_eq!(answer(&s, &from_me("GET", t, "", &eve), NOW).0.status, 403, "{t}: another login is refused");
+    }
+    assert_eq!(answer(&s, &from_me("GET", "/SEATSX/", "", &eve), NOW).0.status, 404, "a path that only starts the same is the tailnet's");
+    // APFS folds U+1E9E (capital sharp s) and U+00DF (sharp s) to "ss": a prefix holding ss is held for them too.
+    s.private = Some(Private { prefixes: vec!["seats/".into(), "sessions/".into()], login: ME.into(), host: HOST.into() });
+    for t in ["/se%E1%BA%9Eions/a/", "/se%C3%9Fions/a/", "/SESSIONS/a/"] {
+        assert_eq!(answer(&s, &from_me("GET", t, "", &eve), NOW).0.status, 403, "{t}: another login is refused");
+    }
+    let _ = fs::remove_dir_all(&s.root);
 }

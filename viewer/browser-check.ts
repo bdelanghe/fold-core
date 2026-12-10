@@ -92,7 +92,22 @@ async function inChrome(w: number, h: number, url: string, submit?: string) {
       .map((x: any) => [x.role.value, x.name?.value ?? "", x.value?.value, x.description?.value].filter((v) => v != null && v !== ""));
     const href = await value("location.pathname + decodeURIComponent(location.search)"); // Open submits the path %2F-encoded
     const zone = await value(`[...document.querySelectorAll("#notices p")].map((p) => p.textContent).filter(Boolean).join(" | ")`);
-    return { ready, h1, objs, box, href, zone, err: c.err() };
+    // The room (main.room) cuts nothing off and hides nothing: no row's words run past its mat (a fixed-height mat with overflow
+    // hidden sliced them mid-glyph), every row's words are shown (More of this page's names too), and each mat's title sits under
+    // its kicker, not in a column beside it. Each problem is named "<title>: <what>"; none, outside the room.
+    const room: string[] = JSON.parse(await value(`JSON.stringify([...document.querySelectorAll("main.room ol.rows > li")].flatMap((li) => {
+      const r = li.getBoundingClientRect(), cs = getComputedStyle(li), why = [];
+      if (li.scrollHeight > li.clientHeight + 1 || li.scrollWidth > li.clientWidth + 1) why.push("its words run past its mat");
+      for (const e of li.querySelectorAll(":scope > a, :scope > .hint")) {
+        if (getComputedStyle(e).display === "none") why.push((e.className || e.localName) + " hidden");
+        else if (e.getBoundingClientRect().bottom > r.bottom + 1) why.push((e.className || e.localName) + " cut off");
+      }
+      const a = li.querySelector(":scope > a");
+      if (a && li.classList.contains("obj") && Math.abs(a.getBoundingClientRect().left - (r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft))) > 1)
+        why.push("title beside its kicker");
+      return why.length ? [(a?.textContent ?? li.textContent).trim() + ": " + why.join(", ")] : [];
+    }))`));
+    return { ready, h1, objs, box, href, zone, room, err: c.err() };
   } finally { await c.close(); }
 }
 
@@ -107,13 +122,52 @@ runs.push([390, 844, "root", { title: "Could not read the data", kids: [] }, "/f
 const typed = [390, 844, "root", { ...places[0][1], title: "Demo" }, "/fold/", "/fold-data/demo/page.json"] as const;
 for (const [w, h, id, n, at0, submit] of [...runs, typed] as (readonly [number, number, string, { title: string; kids?: unknown[] }, string, string?])[]) {
   const url = `http://127.0.0.1:${server.port}${at0}${href(at(id), "folds")}`;
-  const { ready, h1, objs, box, href: landed, zone, err } = await inChrome(w, h, url, submit);
+  const { ready, h1, objs, box, href: landed, zone, room, err } = await inChrome(w, h, url, submit);
   const want = reading[landed];
   // the notices zone: why a document was not read is said there, never in the Reading box; otherwise it says there is nothing
   const wantZone = landed.includes("evil.test") ? "Not read: only a path on this site, from /, is read" : "No notices";
-  const ok = ready && h1.length === 1 && h1[0] === n.title && objs === (n.kids ?? []).length && !!want && JSON.stringify(box) === JSON.stringify(want) && zone === wantZone;
-  console.log(`${ok ? "ok  " : "FAIL"} ${w}x${h} ${at0}${submit ? ` opened ${submit}` : ""} ${id}: heading ${JSON.stringify(h1)}, ${objs} rows, reading ${JSON.stringify(box)} at ${landed} notices ${JSON.stringify(zone)} (want ${JSON.stringify(n.title)}, ${(n.kids ?? []).length}, ${JSON.stringify(want)}, ${JSON.stringify(wantZone)})`);
+  const ok = ready && h1.length === 1 && h1[0] === n.title && objs === (n.kids ?? []).length && !!want && JSON.stringify(box) === JSON.stringify(want) && zone === wantZone && room.length === 0;
+  console.log(`${ok ? "ok  " : "FAIL"} ${w}x${h} ${at0}${submit ? ` opened ${submit}` : ""} ${id}: heading ${JSON.stringify(h1)}, ${objs} rows, reading ${JSON.stringify(box)} at ${landed} notices ${JSON.stringify(zone)} room ${JSON.stringify(room)} (want ${JSON.stringify(n.title)}, ${(n.kids ?? []).length}, ${JSON.stringify(want)}, ${JSON.stringify(wantZone)})`);
   if (!ok) { failed++; console.log(err.slice(-2000)); }
+}
+// The room's rail at the phone's, a laptop's and a wide width: its pieces (the heading's words, the places past the fourth mat, the read
+// rows such as "Data from …", the Reading box) never overlap (the Reading box once sat over "Data from" at 1000px); each mat's kicker
+// is numbered by its place (a counter), never by its link; and a long notice wraps whole in the strip (never cut with "…"), the strip
+// keeping its height.
+async function rail(w: number, h: number) {
+  const c = await chrome(chromium, w, h, `chromium-rail-${w}`), { send, value } = c;
+  try {
+    await send("Page.enable");
+    await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/fold/` });
+    const until = Date.now() + 20_000;
+    while ((await value(`document.body?.dataset.ready === "1" && !!document.querySelector("main.room")`)) !== true && Date.now() < until) await Bun.sleep(100);
+    const out = JSON.parse(await value(`(() => {
+      const h1 = document.querySelector("main.room h1"), r = document.createRange(); r.selectNodeContents(h1);
+      const parts = [["heading", r.getBoundingClientRect()],
+        ...[...document.querySelectorAll("main.room ol.rows > li.obj:nth-child(n+5), main.room ol.rows > li.prop")].map((li) => [li.textContent.trim().slice(0, 30), li.getBoundingClientRect()]),
+        ["Reading box", document.querySelector("form.reading").getBoundingClientRect()]];
+      const overlaps = [];
+      for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
+        const [a, p] = parts[i], [b, q] = parts[j];
+        if (p.height && q.height && p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) overlaps.push(a + " over " + b);
+      }
+      const kickers = [...document.querySelectorAll("main.room ol.rows > li.obj:nth-child(-n+4)")].map((li) => getComputedStyle(li, "::before").content)
+        .filter((k) => !k.startsWith("counter(mat"));
+      const zone = document.getElementById("notices"), before = zone.getBoundingClientRect().height, n = document.getElementById("notice");
+      n.textContent = "A long notice: " + "every word of it is shown, wrapping onto the next line, never cut short with an ellipsis. ".repeat(3);
+      const after = zone.getBoundingClientRect().height, cs = getComputedStyle(n);
+      const notice = [cs.whiteSpace === "nowrap" ? "nowrap" : "", cs.textOverflow === "ellipsis" ? "ellipsis" : "", n.scrollWidth > n.clientWidth + 1 ? "runs past the strip" : "",
+        Math.abs(after - before) > 0.5 ? "strip height " + before + " -> " + after : ""].filter(Boolean);
+      return JSON.stringify({ overlaps, kickers, notice });
+    })()`));
+    return { ...out, err: c.err() };
+  } finally { await c.close(); }
+}
+for (const [w, h] of [[390, 844], [1000, 900], [1400, 900]]) {
+  const r = await rail(w, h);
+  const ok = r.overlaps.length === 0 && r.kickers.length === 0 && r.notice.length === 0;
+  console.log(`${ok ? "ok  " : "FAIL"} ${w}x${h} the room's rail: overlaps ${JSON.stringify(r.overlaps)}, kickers not numbered by place ${JSON.stringify(r.kickers)}, long notice ${JSON.stringify(r.notice)}`);
+  if (!ok) { failed++; console.log(r.err.slice(-2000)); }
 }
 // The host asleep (brief items 10 and 22): /fold opened once through its service worker (sw.js), then its host answers nothing.
 // Opened again, it shows the last fold it read, its rows, and a note of since when and how long ago, which is the heading's
@@ -170,7 +224,7 @@ async function signs(w: number, h: number) {
     await value(`window.__hold = new Promise((r) => { window.__release = r; }); const g = navigator.credentials.get; navigator.credentials.get = async (o) => { await window.__hold; return g(o); }`);
     await value(`document.querySelector("main h1").focus()`);
     await key("Enter", "Enter", 13);
-    const during = (await wait(`document.getElementById("notice").textContent.startsWith("Approving for personal-assistant")`)) ? await rects() : "never said";
+    const during = (await wait(`document.getElementById("notice").textContent.startsWith("Signing for personal-assistant")`)) ? await rects() : "never said";
     await value("window.__release()");
     const approved = await wait(`location.hash === "#/needs/approvals" && document.getElementById("notice").textContent.startsWith("Sent to personal-assistant")`);
     const asked = await value("window.__asked");
@@ -181,7 +235,7 @@ async function signs(w: number, h: number) {
     await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/fold/#/needs/approvals/needs-sign-0a0a0a0a0a0a` });
     await wait(`document.querySelector("main h1")?.textContent === "To personal-cake-goal"`);
     await value(`document.querySelector('form[data-call="decline"] button').click()`);
-    const declined = await wait(`location.hash === "#/needs" && document.getElementById("notice").textContent.startsWith("Declined.")`);
+    const declined = await wait(`location.hash === "#/needs" && document.getElementById("notice").textContent.startsWith("Declined ")`);
     const groups = await value(`[...document.querySelectorAll("ol.rows > li.obj > a")].map((a) => a.textContent).join("|")`);
     const last = await rects();
     return { ready, forms, approved, asked, said1, stepped, declined, groups, empty, still: [before, during, after, last], err: c.err() };
@@ -189,7 +243,7 @@ async function signs(w: number, h: number) {
 }
 {
   const r = await signs(390, 844);
-  const ok = r.ready && JSON.stringify(r.forms) === JSON.stringify(["Approve with passkey", "Decline with passkey"]) && r.approved && r.asked === "1,2,3 required"
+  const ok = r.ready && JSON.stringify(r.forms) === JSON.stringify(["Sign with passkey", "Decline with passkey"]) && r.approved && r.asked === "1,2,3 required"
     && r.stepped && r.declined && !r.groups.includes("Approvals") && waiting.length === 0
     && r.empty === "No notices" && r.still.every((x: string) => x === r.still[0])
     && JSON.stringify(seen) === JSON.stringify(["GET /approve/v1/challenge/0123456789ab", "POST /approve/v1/assertion/0123456789ab application/json", "GET /approve/v1/decline/0a0a0a0a0a0a", "POST /approve/v1/decline/0a0a0a0a0a0a application/json"]);
