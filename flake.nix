@@ -161,6 +161,14 @@
           doCheck = false;
           installPhase = "touch $out";
         });
+        # the off-by-default `reactive` feature (src/reactive.rs): the default build never compiles it, so lint and test it here
+        reactive = self.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs (old: {
+          pname = "fold-core-reactive";
+          nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.clippy ];
+          buildPhase = "cargo clippy --offline --all-targets --features reactive -- -D warnings && cargo test --offline --features reactive --test reactive";
+          doCheck = false;
+          installPhase = "touch $out";
+        });
       });
 
       devShells = each (pkgs: {
