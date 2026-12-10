@@ -424,7 +424,11 @@ fn reporter_token(site: &Site, req: &Request, now: i64) -> (Response, Option<Val
     if req.method != "POST" {
         return (Response::text(405, "a reporter token is posted for: POST").with("Allow", "POST"), None);
     }
-    let line = |result: String| Some(json!({ "ts": now, "login": req.header("Tailscale-User-Login"), "peer": req.header("X-Forwarded-For"), "report": r.queue, "result": result }));
+    let line = |result: String| {
+        Some(
+            json!({ "ts": now, "login": req.header("Tailscale-User-Login"), "peer": req.header("X-Forwarded-For"), "report": r.queue, "result": result }),
+        )
+    };
     let who = match front(req, &r.login, &r.host) {
         Ok(who) => who,
         Err(why) => return (Response::text(403, why), line("refused:403".into())),
@@ -500,7 +504,8 @@ fn comment_page(site: &Site, r: &Reporting, path: &[String], title: &str, said: 
     let base = format!("{}/", site.mount);
     let name = format!("Comment on {title}");
     let prop = |t: String| json!({ "role": "listitem", "cls": "prop", "children": [{ "role": "text", "name": t }] });
-    let mut rows = vec![prop(format!("What you write goes to {} through Clax, about this fold. Nothing else on the page is sent.", r.owner))];
+    let mut rows =
+        vec![prop(format!("What you write goes to {} through Clax, about this fold. Nothing else on the page is sent.", r.owner))];
     if let Some(s) = said {
         rows.push(json!({ "role": "listitem", "cls": "prop", "children": [{ "role": "status", "name": s }] }));
     }
@@ -573,7 +578,10 @@ fn comment(site: &Site, req: &Request, now: i64) -> (Response, Option<Value>) {
     match filer.file(&c) {
         Ok(()) => (Response::new(303).with("Location", back).with("Cache-Control", "no-store"), line("filed")),
         Err(e) => {
-            let said = format!("Clax did not take it, so nothing was sent: {}", e.chars().filter(|c| !c.is_control()).take(200).collect::<String>());
+            let said = format!(
+                "Clax did not take it, so nothing was sent: {}",
+                e.chars().filter(|c| !c.is_control()).take(200).collect::<String>()
+            );
             (comment_page(site, r, &path, &title, Some(&said), 502), line("clax:failed"))
         }
     }
@@ -613,7 +621,12 @@ fn needs(site: &Site, req: &Request) -> Response {
                 *kept = Some((std::time::Instant::now(), p.clone()));
                 p
             }
-            Err(e) => return json_answer(502, &json!({ "error": format!("chitin did not list them: {}", e.chars().filter(|c| !c.is_control()).take(200).collect::<String>()) })),
+            Err(e) => {
+                return json_answer(
+                    502,
+                    &json!({ "error": format!("chitin did not list them: {}", e.chars().filter(|c| !c.is_control()).take(200).collect::<String>()) }),
+                )
+            }
         },
     };
     drop(kept);
@@ -636,7 +649,11 @@ fn push(site: &Site, req: &Request, now: i64) -> (Response, Option<Value>) {
     };
     let verb = req.target.split(['?', '#']).next().and_then(|p| p.strip_prefix(PUSH)).unwrap_or("");
     let host = |e: &str| e.strip_prefix("https://").and_then(|r| r.split('/').next()).map(str::to_string);
-    let line = |result: &str, endpoint: Option<&str>| Some(json!({ "ts": now, "login": req.header("Tailscale-User-Login"), "push": verb, "service": endpoint.and_then(host), "result": result }));
+    let line = |result: &str, endpoint: Option<&str>| {
+        Some(
+            json!({ "ts": now, "login": req.header("Tailscale-User-Login"), "push": verb, "service": endpoint.and_then(host), "result": result }),
+        )
+    };
     let no = |status: u16, reason: &str, result: &str| (json_answer(status, &json!({ "ok": false, "reason": reason })), line(result, None));
     let want = if verb == "key" { "GET" } else { "POST" };
     if !matches!(verb, "key" | "subscribe" | "unsubscribe") {
@@ -657,9 +674,17 @@ fn push(site: &Site, req: &Request, now: i64) -> (Response, Option<Value>) {
     };
     if verb == "key" {
         return match a.actor.push(&Push::Key) {
-            Ok(k) if !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') => (json_answer(200, &json!({ "key": k })), None),
+            Ok(k) if !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') => {
+                (json_answer(200, &json!({ "key": k })), None)
+            }
             Ok(_) => (json_answer(502, &json!({ "error": "chitin's key is not base64url" })), None),
-            Err(e) => (json_answer(503, &json!({ "error": format!("notifications are off: {}", e.chars().filter(|c| !c.is_control()).take(200).collect::<String>()) })), None),
+            Err(e) => (
+                json_answer(
+                    503,
+                    &json!({ "error": format!("notifications are off: {}", e.chars().filter(|c| !c.is_control()).take(200).collect::<String>()) }),
+                ),
+                None,
+            ),
         };
     }
     // chitin keys a subscription to the tailnet user (chitin 7cb3da5): it takes the login with --login and refuses without one, so a
@@ -672,7 +697,8 @@ fn push(site: &Site, req: &Request, now: i64) -> (Response, Option<Value>) {
     }
     let body: Option<Value> = serde_json::from_slice(&req.body).ok();
     let s = |v: Option<&Value>| v.and_then(Value::as_str).map(str::to_string);
-    let endpoint = s(body.as_ref().and_then(|b| b.get("endpoint"))).filter(|e| e.starts_with("https://") && e.len() <= 512 && !e.chars().any(char::is_control));
+    let endpoint = s(body.as_ref().and_then(|b| b.get("endpoint")))
+        .filter(|e| e.starts_with("https://") && e.len() <= 512 && !e.chars().any(char::is_control));
     let Some(endpoint) = endpoint else { return no(400, "no https endpoint", "refused:400") };
     if verb == "unsubscribe" {
         return chitin(Push::Unsubscribe(endpoint.clone(), login), Some(&endpoint));
@@ -698,7 +724,9 @@ pub struct Watched {
 /// chitin did not take is tried again at the next look. A log line is returned only for a send, or when a failure starts or
 /// changes. They name the intent, never its text.
 pub fn watch(site: &Site, w: &mut Watched, now: i64) -> Vec<Value> {
-    let (Some((a, title)), Some(seat)) = (needs_for(site), site.acting.as_ref().and_then(|a| a.notify_as.as_deref())) else { return vec![] };
+    let (Some((a, title)), Some(seat)) = (needs_for(site), site.acting.as_ref().and_then(|a| a.notify_as.as_deref())) else {
+        return vec![];
+    };
     let mut out = vec![];
     fn once(w: &mut Watched, out: &mut Vec<Value>, key: &str, line: Value) {
         let r = line["result"].as_str().unwrap_or("").to_string();
@@ -713,7 +741,12 @@ pub fn watch(site: &Site, w: &mut Watched, now: i64) -> Vec<Value> {
             crate::needs::waiting(&p, title)
         }
         Err(e) => {
-            once(w, &mut out, "", json!({ "ts": now, "notify": null, "result": format!("chitin:pending {}", e.chars().filter(|c| !c.is_control()).take(120).collect::<String>()) }));
+            once(
+                w,
+                &mut out,
+                "",
+                json!({ "ts": now, "notify": null, "result": format!("chitin:pending {}", e.chars().filter(|c| !c.is_control()).take(120).collect::<String>()) }),
+            );
             return out;
         }
     };
@@ -987,7 +1020,8 @@ fn file(site: &Site, req: &Request, path: &str, now: i64) -> Response {
         if let Some(p) = std::str::from_utf8(&bytes).ok().filter(|p| p.contains("</ol></main>")) {
             let fold: Vec<String> =
                 segs.iter().filter(|s| !s.is_empty() && **s != "index.html" && **s != page::SLIDES).map(|s| s.to_string()).collect();
-            let row = format!("<li class=\"prop\"><a href=\"{}\">Comment in Clax</a></li></ol></main>", text(&comment_href(&site.mount, &fold)));
+            let row =
+                format!("<li class=\"prop\"><a href=\"{}\">Comment in Clax</a></li></ol></main>", text(&comment_href(&site.mount, &fold)));
             bytes = p.replacen("</ol></main>", &row, 1).into_bytes();
         }
     }
@@ -999,7 +1033,8 @@ fn file(site: &Site, req: &Request, path: &str, now: i64) -> Response {
         Class::Immutable
     } else if page {
         Class::Page
-    } else if fp.extension().is_some_and(|e| e == "jsonld") || (segs.first() == Some(&NODES) && fp.extension().is_some_and(|e| e == "json")) {
+    } else if fp.extension().is_some_and(|e| e == "jsonld") || (segs.first() == Some(&NODES) && fp.extension().is_some_and(|e| e == "json"))
+    {
         Class::Node
     } else if fp.extension().is_some_and(|e| e == "json") {
         Class::Data

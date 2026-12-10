@@ -436,7 +436,6 @@ impl Actor for Chitin {
             _ => Err(if line.is_empty() { format!("chitin exited {}", out.status) } else { line }),
         }
     }
-
 }
 
 #[cfg(not(target_arch = "wasm32"))]

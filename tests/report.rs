@@ -75,7 +75,11 @@ fn the_config_names_its_grant_commands_and_never_holds_a_key() {
     assert!(with(&|_: &[String]| -> Result<Vec<u8>, String> { Ok(b"cxq_a b".to_vec()) }).contains("not one printable token"));
     // a key that is not a PKCS#8 Ed25519 key fails at start, and the error does not hold it
     let bad_key = with(&|a: &[String]| -> Result<Vec<u8>, String> {
-        if a.last().is_some_and(|p| p.ends_with("/key")) { Ok(b"MC4CAQAwBQYDK2VwBCIEIAnotakey".to_vec()) } else { vault(a) }
+        if a.last().is_some_and(|p| p.ends_with("/key")) {
+            Ok(b"MC4CAQAwBQYDK2VwBCIEIAnotakey".to_vec())
+        } else {
+            vault(a)
+        }
     });
     assert_eq!(bad_key, "the grant's key is not a PKCS#8 Ed25519 key");
     // a key kept in the file is refused, whatever its case
@@ -98,7 +102,9 @@ fn the_config_names_its_grant_commands_and_never_holds_a_key() {
         assert!(field("clax", clax.into()).contains("not an http(s) origin"), "{clax}");
     }
     // the instance is called on loopback only, in the clear only where nothing leaves the machine
-    for up in ["https://127.0.0.1:7480", "http://clax.example.ts.net:7480", "http://127.0.0.1", "http://10.0.0.1:7480", "http://127.0.0.1:0"] {
+    for up in
+        ["https://127.0.0.1:7480", "http://clax.example.ts.net:7480", "http://127.0.0.1", "http://10.0.0.1:7480", "http://127.0.0.1:0"]
+    {
         assert!(field("upstream", up.into()).contains("not an http origin on loopback"), "{up}");
     }
     for q in ["", "a/b", "a b", "../x"] {
@@ -120,7 +126,10 @@ fn the_real_minter_makes_the_clax_request_and_sends_nothing_unsigned() {
     let m = minter.request(PK, "https://phobos.example.ts.net", ME);
     assert_eq!(m.0, "/api/queues/basis/reporter-tokens");
     assert!(m.1.iter().any(|(k, v)| k == "Authorization" && v == "Clax-Queue cxq_TESTONLY"));
-    assert!(!m.1.iter().any(|(k, _)| k.eq_ignore_ascii_case("Origin") || k.eq_ignore_ascii_case("Cookie")), "a service call carries neither");
+    assert!(
+        !m.1.iter().any(|(k, _)| k.eq_ignore_ascii_case("Origin") || k.eq_ignore_ascii_case("Cookie")),
+        "a service call carries neither"
+    );
     let body: Value = serde_json::from_str(&m.2).unwrap();
     assert_eq!(body, serde_json::json!({ "reporter_id": ME, "origin": "https://phobos.example.ts.net", "public_key": PK }));
 }
@@ -271,8 +280,26 @@ fn with_js_off_a_fold_offers_comment_in_clax_and_takes_it_as_a_form() {
     // refused, each before anything is filed
     let long = format!("body={}", "a".repeat(4001));
     let refusals: Vec<(&str, Request, u16)> = vec![
-        ("cross-site", from_me("POST", "/comment/needs/", "body=x", &[("Content-Type", Some("application/x-www-form-urlencoded")), ("Sec-Fetch-Site", Some("cross-site"))]), 403),
-        ("another login", from_me("POST", "/comment/needs/", "body=x", &[("Content-Type", Some("application/x-www-form-urlencoded")), ("Tailscale-User-Login", Some("eve@example.com"))]), 403),
+        (
+            "cross-site",
+            from_me(
+                "POST",
+                "/comment/needs/",
+                "body=x",
+                &[("Content-Type", Some("application/x-www-form-urlencoded")), ("Sec-Fetch-Site", Some("cross-site"))],
+            ),
+            403,
+        ),
+        (
+            "another login",
+            from_me(
+                "POST",
+                "/comment/needs/",
+                "body=x",
+                &[("Content-Type", Some("application/x-www-form-urlencoded")), ("Tailscale-User-Login", Some("eve@example.com"))],
+            ),
+            403,
+        ),
         ("JSON, not a form", from_me("POST", "/comment/needs/", "{\"body\":\"x\"}", &[]), 415),
         ("nothing written", form("body=+%0A"), 400),
         ("no body field", form("words=x"), 400),
@@ -310,7 +337,13 @@ fn from_me(method: &str, target: &str, body: &str, change: &[(&str, Option<&str>
             headers.push((k.to_string(), v.to_string()));
         }
     }
-    Request { method: method.into(), target: target.into(), headers, body: body.as_bytes().to_vec(), peer: Some("127.0.0.1".parse().unwrap()) }
+    Request {
+        method: method.into(),
+        target: target.into(),
+        headers,
+        body: body.as_bytes().to_vec(),
+        peer: Some("127.0.0.1".parse().unwrap()),
+    }
 }
 
 const NOW: i64 = 1_793_361_600;
@@ -345,15 +378,40 @@ fn report_token_answers_only_the_one_login_same_origin() {
     let refusals: Vec<(&str, Request, u16, &str)> = vec![
         ("not from loopback", far, 403, "not from the tailnet front"),
         ("no login", from_me("POST", REPORT_TOKEN, &key, &[("Tailscale-User-Login", None)]), 403, "not who this server acts for"),
-        ("another login", from_me("POST", REPORT_TOKEN, &key, &[("Tailscale-User-Login", Some("eve@example.com"))]), 403, "not who this server acts for"),
-        ("a Q-encoded login", from_me("POST", REPORT_TOKEN, &key, &[("Tailscale-User-Login", Some("=?utf-8?q?bobby?="))]), 403, "unexpected login encoding"),
+        (
+            "another login",
+            from_me("POST", REPORT_TOKEN, &key, &[("Tailscale-User-Login", Some("eve@example.com"))]),
+            403,
+            "not who this server acts for",
+        ),
+        (
+            "a Q-encoded login",
+            from_me("POST", REPORT_TOKEN, &key, &[("Tailscale-User-Login", Some("=?utf-8?q?bobby?="))]),
+            403,
+            "unexpected login encoding",
+        ),
         ("not through serve", from_me("POST", REPORT_TOKEN, &key, &[("X-Forwarded-Proto", None)]), 403, "not through tailscale serve"),
-        ("another host", from_me("POST", REPORT_TOKEN, &key, &[("X-Forwarded-Host", Some("evil.example"))]), 403, "not through tailscale serve"),
+        (
+            "another host",
+            from_me("POST", REPORT_TOKEN, &key, &[("X-Forwarded-Host", Some("evil.example"))]),
+            403,
+            "not through tailscale serve",
+        ),
         ("cross-site", from_me("POST", REPORT_TOKEN, &key, &[("Sec-Fetch-Site", Some("cross-site"))]), 403, "cross-site"),
         ("same-site is not same-origin", from_me("POST", REPORT_TOKEN, &key, &[("Sec-Fetch-Site", Some("same-site"))]), 403, "cross-site"),
-        ("same-origin with another Origin", from_me("POST", REPORT_TOKEN, &key, &[("Origin", Some("https://evil.example"))]), 403, "cross-site"),
+        (
+            "same-origin with another Origin",
+            from_me("POST", REPORT_TOKEN, &key, &[("Origin", Some("https://evil.example"))]),
+            403,
+            "cross-site",
+        ),
         ("no Sec-Fetch-Site and no Origin", from_me("POST", REPORT_TOKEN, &key, &[("Sec-Fetch-Site", None)]), 403, "cross-site"),
-        ("a form, not JSON", from_me("POST", REPORT_TOKEN, &format!("public_key={PK}"), &[("Content-Type", Some("application/x-www-form-urlencoded"))]), 415, "send the key as application/json"),
+        (
+            "a form, not JSON",
+            from_me("POST", REPORT_TOKEN, &format!("public_key={PK}"), &[("Content-Type", Some("application/x-www-form-urlencoded"))]),
+            415,
+            "send the key as application/json",
+        ),
         ("no public_key", from_me("POST", REPORT_TOKEN, "{}", &[]), 400, "no public_key, or not one"),
         ("not a key", from_me("POST", REPORT_TOKEN, r#"{"public_key":"a b<script>"}"#, &[]), 400, "no public_key, or not one"),
         ("not JSON", from_me("POST", REPORT_TOKEN, "{", &[]), 400, "no public_key, or not one"),
@@ -417,7 +475,9 @@ fn reports(status: u16, seen: Arc<Mutex<Vec<Request>>>) -> u16 {
             let Ok(req) = parse(&mut BufReader::new(s.try_clone().unwrap()), 1 << 20) else { continue };
             seen.lock().unwrap().push(req);
             let body = if status < 300 { r#"{"thread":{"id":"t1"}}"# } else { r#"{"error":"wrong_origin","echo":"cxr_minted"}"# };
-            let _ = s.write_all(format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()).as_bytes());
+            let _ = s.write_all(
+                format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()).as_bytes(),
+            );
         }
     });
     port
@@ -449,7 +509,13 @@ fn the_server_side_reporter_files_a_signed_report_about_the_fold() {
     assert_eq!(r.header("Origin"), Some("https://phobos.example.ts.net"));
     assert_eq!(r.header("Content-Type"), Some("multipart/form-data; boundary=fold-b"));
     let body = String::from_utf8(r.body.clone()).unwrap();
-    for (k, v) in [("external_id", c.external_id.as_str()), ("url", c.url.as_str()), ("title", "Needs & you"), ("anchor", r#"{"kind":"artifact","file":""}"#), ("body", "Ship it, please.")] {
+    for (k, v) in [
+        ("external_id", c.external_id.as_str()),
+        ("url", c.url.as_str()),
+        ("title", "Needs & you"),
+        ("anchor", r#"{"kind":"artifact","file":""}"#),
+        ("body", "Ship it, please."),
+    ] {
         assert!(body.contains(&format!("--fold-b\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n")), "{k}: {body}");
     }
     assert!(body.ends_with("--fold-b--\r\n"));
@@ -460,19 +526,40 @@ fn the_server_side_reporter_files_a_signed_report_about_the_fold() {
         (p["t"].parse::<u64>().unwrap(), p["n"], p["s"])
     };
     let host = r.header("Host").unwrap().to_string();
-    let input = fold_core::sig::SignInput { method: &r.method, target: &r.target, host: &host, t, nonce: n, body: &r.body, token: "cxr_minted", agent: &[] };
+    let input = fold_core::sig::SignInput {
+        method: &r.method,
+        target: &r.target,
+        host: &host,
+        t,
+        nonce: n,
+        body: &r.body,
+        token: "cxr_minted",
+        agent: &[],
+    };
     let vk = VerifyingKey::from_bytes(&fold_core::sig::unb64url(pk).unwrap().try_into().unwrap()).unwrap();
     let sig = Signature::from_slice(&fold_core::sig::unb64url(s).unwrap()).unwrap();
     assert!(vk.verify(input.canonical().unwrap().as_bytes(), &sig).is_ok(), "the instance can verify it");
     drop(reqs);
 
     // the instance refuses: said, without the reporter's token
-    let refused = ClaxFiler::new(format!("http://127.0.0.1:{}", reports(403, Arc::new(Mutex::new(vec![])))), QUEUE.into(), "https://phobos.example.ts.net".into(), ME.into(), Box::new(Stub::default()));
+    let refused = ClaxFiler::new(
+        format!("http://127.0.0.1:{}", reports(403, Arc::new(Mutex::new(vec![])))),
+        QUEUE.into(),
+        "https://phobos.example.ts.net".into(),
+        ME.into(),
+        Box::new(Stub::default()),
+    );
     let e = refused.file_with(&c, &[0x42; 32], 1_760_000_000, "AAECAwQFBgcICQoLDA0ODw", "fold-b").unwrap_err();
     assert!(e.starts_with("clax answered 403") && !e.contains("cxr_minted"), "{e}");
     // a mint that fails files nothing
     let none = Arc::new(Mutex::new(vec![]));
-    let downs = ClaxFiler::new(format!("http://127.0.0.1:{}", reports(201, none.clone())), QUEUE.into(), "https://x".into(), ME.into(), Box::new(Down));
+    let downs = ClaxFiler::new(
+        format!("http://127.0.0.1:{}", reports(201, none.clone())),
+        QUEUE.into(),
+        "https://x".into(),
+        ME.into(),
+        Box::new(Down),
+    );
     assert!(downs.file(&c).is_err());
     assert!(none.lock().unwrap().is_empty());
 }
@@ -511,7 +598,13 @@ fn a_refusal_that_echoes_a_secret_across_the_cut_shows_none_of_it() {
             let _ = s.write_all(format!("HTTP/1.1 403 X\r\nContent-Length: {}\r\n\r\n{body}", body.len()).as_bytes());
         }
     });
-    let filer = ClaxFiler::new(format!("http://127.0.0.1:{port}"), QUEUE.into(), "https://phobos.example.ts.net".into(), ME.into(), Box::new(Stub::default()));
+    let filer = ClaxFiler::new(
+        format!("http://127.0.0.1:{port}"),
+        QUEUE.into(),
+        "https://phobos.example.ts.net".into(),
+        ME.into(),
+        Box::new(Stub::default()),
+    );
     let c = Comment { external_id: "x".into(), url: "https://x/".into(), title: "t".into(), body: "b".into() };
     // nothing here reads the signature, so the nonce is a fresh one, as in production
     let nonce = fold_core::sig::nonce().unwrap();

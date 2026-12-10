@@ -99,7 +99,9 @@ fn main() {
     let done = if cmd == "serve" {
         let root = root.unwrap_or_else(|| die("fold serve: --root is needed", 2));
         let (acting, log) = match (act_as, act_host, act_key, chitin) {
-            _ if notify_as.is_some() && needs_as.is_none() => die("fold serve: --notify-as notifies of what --needs-as reads: give both", 2),
+            _ if notify_as.is_some() && needs_as.is_none() => {
+                die("fold serve: --notify-as notifies of what --needs-as reads: give both", 2)
+            }
             (None, None, None, None) if needs_as.is_some() => {
                 die("fold serve: --needs-as reads for the acting login: give it with --act-as, --act-host, --act-key and --chitin", 2)
             }
@@ -119,7 +121,19 @@ fn main() {
                     eprintln!("fold serve: a new waiting intent is a Needs-you record from chitin seat {s}, pushed by chitin's notify-sink; devices subscribe at https://{host}{mount}{}subscribe", serve::PUSH);
                 }
                 let actor = Box::new(act::Chitin { bin, seat: act_seat });
-                (Some(serve::Acting { login, host, key, actor, spent: Default::default(), needs_as, notify_as, pending: Default::default() }), Some(log))
+                (
+                    Some(serve::Acting {
+                        login,
+                        host,
+                        key,
+                        actor,
+                        spent: Default::default(),
+                        needs_as,
+                        notify_as,
+                        pending: Default::default(),
+                    }),
+                    Some(log),
+                )
             }
             _ => die("fold serve: --act-as, --act-host, --act-key and --chitin go together", 2),
         };

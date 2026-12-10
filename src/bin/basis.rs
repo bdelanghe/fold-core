@@ -151,7 +151,10 @@ fn chitin(cmd: &str, opt: &HashMap<&str, String>, pos: &[String]) {
     match (cmd, pos) {
         ("say", [to, text]) => {
             if approve_shaped(text) {
-                die("basis say: that asks for a signature, and signing stays on /approve: basis ask --intent <id> puts it under Needs you", 1);
+                die(
+                    "basis say: that asks for a signature, and signing stays on /approve: basis ask --intent <id> puts it under Needs you",
+                    1,
+                );
             }
             let r = opt.get("--ref").map_or("ref=basis".to_string(), |p| format!("ref=basis:{p}"));
             c.args(["say", "--as", &who, "--meta", &r]);

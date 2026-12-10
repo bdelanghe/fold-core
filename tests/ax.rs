@@ -128,7 +128,15 @@ fn a_url_that_would_run_script_is_never_a_link_or_an_action() {
         let case = json!({ "node": node, "path": ["s"], "mode": "folds", "href": "viewer" });
         fold_core::wasm::ax_text(&case.to_string())
     };
-    for bad in ["javascript:alert(1)", "JavaScript:alert(1)", "  javascript:alert(1)", "java\tscript:alert(1)", "\u{1}javascript:x", "data:text/html,<script>alert(1)</script>", "vbscript:x"] {
+    for bad in [
+        "javascript:alert(1)",
+        "JavaScript:alert(1)",
+        "  javascript:alert(1)",
+        "java\tscript:alert(1)",
+        "\u{1}javascript:x",
+        "data:text/html,<script>alert(1)</script>",
+        "vbscript:x",
+    ] {
         let got = tree(bad);
         let low = got.to_lowercase().replace("\\t", "").replace("\\u0001", "");
         assert!(!low.contains("script:") && !low.contains("data:"), "{bad:?} reached the tree: {got}");

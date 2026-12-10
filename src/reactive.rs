@@ -122,10 +122,15 @@ impl Memo {
         self.seq = seq;
         let mut dirty = BTreeSet::new();
         let mut work: Vec<String> = Vec::new();
+        // A reader is dirty when the version IT read differs from the new one. The shared `inputs` record cannot decide this:
+        // a later reader that fetched the new version before the feed reported it has already moved it.
         for (id, version) in changed {
-            if self.inputs.get(*id).map(|v| v.as_str()) != Some(*version) {
-                self.inputs.insert(id.to_string(), version.to_string());
-                work.push(id.to_string());
+            self.inputs.insert(id.to_string(), version.to_string());
+            for k in self.readers.get(*id).into_iter().flatten() {
+                let stale = self.entries.get(k).is_none_or(|e| e.reads.iter().any(|r| r.id == *id && r.version != *version));
+                if stale && dirty.insert(k.clone()) {
+                    work.push(k.clone());
+                }
             }
         }
         while let Some(id) = work.pop() {

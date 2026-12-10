@@ -232,7 +232,11 @@ pub fn notice(w: &Value, host: &str, mount: &str) -> Option<(String, String, Str
         return None;
     }
     let mount = mount.trim_end_matches('/');
-    if !mount.starts_with('/') || !mount[1..].split('/').all(|s| !s.is_empty() && s != "." && s != ".." && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')) {
+    if !mount.starts_with('/')
+        || !mount[1..]
+            .split('/')
+            .all(|s| !s.is_empty() && s != "." && s != ".." && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+    {
         return None;
     }
     // the fold id fold() makes of the item's id (lib.rs `slug`: `/` becomes `-`)

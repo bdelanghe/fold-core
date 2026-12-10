@@ -240,7 +240,8 @@ impl ClaxMinter {
             "clax-ed25519 v2 signing is not built in fold serve yet (no Ed25519 crate), so no reporter token can be minted".to_string()
         })?;
         let host = authority(&self.upstream).ok_or("the upstream is not on loopback")?;
-        let input = SignInput { method: "POST", target: path, host: &host, t, nonce, body: body.as_bytes(), token: &self.token, agent: &[] };
+        let input =
+            SignInput { method: "POST", target: path, host: &host, t, nonce, body: body.as_bytes(), token: &self.token, agent: &[] };
         header(signer, &input)
     }
 }

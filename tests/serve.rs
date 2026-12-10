@@ -235,7 +235,10 @@ fn each_fold_file_revalidates_by_etag_and_a_wait_answers_when_it_moves() {
     if std::env::var("FOLD_BLESS").is_ok() {
         fs::write(&path, &text).unwrap();
     }
-    assert!(text == fs::read_to_string(&path).unwrap_or_default(), "goldens/serve/folds.json is stale (FOLD_BLESS=1 cargo test --test serve)");
+    assert!(
+        text == fs::read_to_string(&path).unwrap_or_default(),
+        "goldens/serve/folds.json is stale (FOLD_BLESS=1 cargo test --test serve)"
+    );
 
     // Unchanged for the whole wait: one 304, after the wait and not before.
     let held = [("If-None-Match", etag.as_str())];
@@ -340,7 +343,8 @@ fn acting_site(name: &str, stub: &Stub) -> Site {
     let kid = |id: &str| json!({ "id": id, "title": id });
     // A typed say (Bobby 07c5f8dc): its one line, printable ASCII, up to 96.
     let line = json!({ "field": "line", "label": "Your reply", "maxlength": 96, "charset": "ascii-printable" });
-    let say = |to: &str| json!({ "cap": "chitin", "call": "say", "label": "Reply", "args": { "to": to, "in_reply_to": "m-1" }, "input": line });
+    let say =
+        |to: &str| json!({ "cap": "chitin", "call": "say", "label": "Reply", "args": { "to": to, "in_reply_to": "m-1" }, "input": line });
     let nodes = json!([
         ["root", { "title": "Everything", "trail": [], "kids": [kid("needs")] }],
         ["needs", { "title": "Needs you", "trail": ["Everything"], "kids": [kid("m 1"), kid("bare"), kid("down"), kid("talk"), kid("mute"), kid("loose"), kid("far")] }],
@@ -364,7 +368,16 @@ fn acting_site(name: &str, stub: &Stub) -> Site {
         fs::create_dir_all(f.parent().unwrap()).unwrap();
         fs::write(&f, p["html"].as_str().or(p["json"].as_str()).unwrap()).unwrap();
     }
-    let acting = Acting { login: ME.into(), host: HOST.into(), key: KEY.to_vec(), actor: Box::new(stub.clone()), spent: Default::default(), needs_as: None, notify_as: None, pending: Default::default() };
+    let acting = Acting {
+        login: ME.into(),
+        host: HOST.into(),
+        key: KEY.to_vec(),
+        actor: Box::new(stub.clone()),
+        spent: Default::default(),
+        needs_as: None,
+        notify_as: None,
+        pending: Default::default(),
+    };
     Site { root, mount: "/fold".into(), no_store: vec![], acting: Some(acting), reporting: None, private: None }
 }
 
@@ -485,7 +498,10 @@ fn every_act_refusal_and_success() {
             from_me("POST", "/act/needs/down/ack", &body(&act::mint(&KEY, "needs/down/ack", &fixity(&s, "needs/down/ack"), ME, NOW)), &[]),
         ),
         ("an act's typed field: its text box before its button, its token filled", from_me("GET", "/needs/talk/", "", &[])),
-        ("say: the forged login of another person", from_me("POST", talk, &sb(&tok(0), "Ship it."), &[("Tailscale-User-Login", Some("eve@example.com"))])),
+        (
+            "say: the forged login of another person",
+            from_me("POST", talk, &sb(&tok(0), "Ship it."), &[("Tailscale-User-Login", Some("eve@example.com"))]),
+        ),
         ("say: ME's login, forged from off the host", far_say),
         ("say: through no tailscale serve", from_me("POST", talk, &sb(&tok(0), "Ship it."), &[("X-Forwarded-Host", None)])),
         ("say: a form no server filled", from_me("POST", talk, &sb("", "Ship it."), &[])),
@@ -496,11 +512,30 @@ fn every_act_refusal_and_success() {
         ("say: a lone --flag, which chitin would read as its own", from_me("POST", talk, &sb(&tok(5), "--queue"), &[])),
         ("say: no typed field", from_me("POST", talk, &sb(&tok(6), "x").replace("&args.line=x", ""), &[])),
         ("say: two typed fields", from_me("POST", talk, &format!("{}&args.line=y", sb(&tok(7), "x")), &[])),
-        ("say: an ack's free text never reaches chitin: an ack with a typed field runs nothing", from_me("POST", "/act/needs/mute/ack", &format!("{}&args.line=hi", body(&act::mint(&KEY, "needs/mute/ack", &fixity(&s, "needs/mute/ack"), ME, NOW))), &[])),
-        ("say: an input this server doesn't take runs nothing", from_me("POST", "/act/needs/loose/say", &sb(&act::mint(&KEY, "needs/loose/say", &fixity(&s, "needs/loose/say"), ME, NOW), "hi"), &[])),
+        (
+            "say: an ack's free text never reaches chitin: an ack with a typed field runs nothing",
+            from_me(
+                "POST",
+                "/act/needs/mute/ack",
+                &format!("{}&args.line=hi", body(&act::mint(&KEY, "needs/mute/ack", &fixity(&s, "needs/mute/ack"), ME, NOW))),
+                &[],
+            ),
+        ),
+        (
+            "say: an input this server doesn't take runs nothing",
+            from_me(
+                "POST",
+                "/act/needs/loose/say",
+                &sb(&act::mint(&KEY, "needs/loose/say", &fixity(&s, "needs/loose/say"), ME, NOW), "hi"),
+                &[],
+            ),
+        ),
         ("say: chitin does not take it, and the form is not spent", from_me("POST", "/act/needs/far/say", &sb(&far_tok, "Ship it."), &[])),
         ("say: so the same form may try again", from_me("POST", "/act/needs/far/say", &sb(&far_tok, "Ship it."), &[])),
-        ("say: 96 printable characters, sent, and back to the fold", from_me("POST", talk, &sb(&tok(8), &format!("Ship it, {}", "~".repeat(87))), &[])),
+        (
+            "say: 96 printable characters, sent, and back to the fold",
+            from_me("POST", talk, &sb(&tok(8), &format!("Ship it, {}", "~".repeat(87))), &[]),
+        ),
         ("say: the same form again: sent once, and harmless", from_me("POST", talk, &sb(&tok(8), "Ship it again."), &[])),
         ("the fold then says so", from_me("GET", "/needs/talk/?did=say&as=ok", "", &[])),
         ("ack: done, and back to the fold", from_me("POST", ack, &gb, &[])),
@@ -617,7 +652,10 @@ fn the_e2e_site_is_what_site_writes() {
 fn a_private_prefix_is_read_by_one_login_alone() {
     let mut s = site("private");
     for (p, body) in [
-        ("seats/claude-break-glass/index.html", "<!doctype html><title>claude-break-glass — Seats</title><main><h1>claude-break-glass</h1></main>\n"),
+        (
+            "seats/claude-break-glass/index.html",
+            "<!doctype html><title>claude-break-glass — Seats</title><main><h1>claude-break-glass</h1></main>\n",
+        ),
         ("seats/claude-break-glass/page.json", "{\"title\":\"claude-break-glass\"}\n"),
         ("seatsx/index.html", "<!doctype html><title>Not seats</title><main><h1>Not seats</h1></main>\n"),
     ] {
@@ -652,7 +690,10 @@ fn a_private_prefix_is_read_by_one_login_alone() {
         ("not from loopback: 403", far),
         ("not through serve: 403", read("GET", page, &[("X-Forwarded-Host", None)])),
         ("another login, the prefix itself", read("GET", "/seats/", &eve)),
-        ("another login, a directory without its slash: 403, not a 301 that says it is there", read("GET", "/seats/claude-break-glass", &eve)),
+        (
+            "another login, a directory without its slash: 403, not a 301 that says it is there",
+            read("GET", "/seats/claude-break-glass", &eve),
+        ),
         ("another login, nothing there: 403, not a 404", read("GET", "/seats/gone/", &eve)),
         ("another login, the prefix percent-encoded", read("GET", "/se%61ts/claude-break-glass/", &eve)),
         ("another login, an empty segment first", read("GET", "//seats/claude-break-glass/", &eve)),

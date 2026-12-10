@@ -100,3 +100,29 @@ fn only_what_is_read_and_what_changed_is_evaluated() {
     assert_eq!(out, std::fs::read_to_string(path).expect("run with FOLD_BLESS=1 once"));
     assert!(matches!(m.feed(9, &[]), Fed::Gap { from: 4, to: 9 }));
 }
+
+/// A node that read an input at version 1 is still marked dirty when another node read version 2 straight from facto
+/// before the feed reported it: staleness is judged by what each reader saw, not by the newest version anyone saw.
+#[test]
+fn a_reader_of_an_old_version_is_dirtied_even_after_another_read_the_new_one() {
+    let n = Needs { vertices: RefCell::new(BTreeMap::new()), log: RefCell::new(Vec::new()) };
+    let mut m = Memo::new();
+    for (id, v) in [("v:a1", "waiting"), ("v:a2", "done"), ("v:q1", "open")] {
+        n.set(id, v);
+    }
+    assert_eq!(m.get("needs/asks", &n).unwrap(), "open");
+    let (id, ver) = n.set("v:q1", "answered");
+    // before the feed reports it, a second node reads v:q1 straight from facto, at version 2
+    struct Direct<'a>(&'a Needs);
+    impl Eval for Direct<'_> {
+        fn eval(&self, key: &str, r: &mut Reader) -> Result<String, String> {
+            match key {
+                "direct/q1" => Ok(self.0.vertex("v:q1", r)),
+                _ => self.0.eval(key, r),
+            }
+        }
+    }
+    assert_eq!(m.get("direct/q1", &Direct(&n)).unwrap(), "answered");
+    assert_eq!(m.feed(1, &[(&id, &ver)]), Fed::Applied(vec!["needs/asks".to_string()]));
+    assert_eq!(m.get("needs/asks", &n).unwrap(), "answered");
+}

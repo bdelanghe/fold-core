@@ -69,13 +69,19 @@ fn the_canonical_string_is_the_vectors() {
         ]
     );
     assert_eq!(VERSION, "clax-ed25519 v2");
-    assert_eq!(sha256_hex(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "an empty body hashes the empty string");
+    assert_eq!(
+        sha256_hex(b""),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "an empty body hashes the empty string"
+    );
     // the agent record: each absent header a `-` line; a present one `+<len>:<trimmed value>`
     assert_eq!(agent_record(&[]), "-\n-\n-\n-\n-\n");
     assert_eq!(sha256_hex(agent_record(&[]).as_bytes()), NO_AGENT);
     assert_eq!(agent_record(&[("X-Clax-Via", " web "), ("x-clax-session", "s1")]), "+2:s1\n-\n+3:web\n-\n-\n");
     // a control character where a line would break is refused
-    for (m, p, h, n) in [("PO\nST", "/", "h", NONCE), ("POST", "/a\r\nb", "h", NONCE), ("POST", "/", "h\n", NONCE), ("POST", "/", "h", "a\tb")] {
+    for (m, p, h, n) in
+        [("PO\nST", "/", "h", NONCE), ("POST", "/a\r\nb", "h", NONCE), ("POST", "/", "h\n", NONCE), ("POST", "/", "h", "a\tb")]
+    {
         let i = SignInput { method: m, target: p, host: h, nonce: n, ..vector() };
         assert!(i.canonical().is_err(), "{m:?} {p:?} {h:?} {n:?}");
     }
@@ -127,7 +133,10 @@ fn the_minter_signs_its_own_request_with_the_host_it_sends() {
         fn sign(&self, msg: &[u8]) -> Result<[u8; 64], String> {
             let c = std::str::from_utf8(msg).unwrap();
             let lines: Vec<&str> = c.split('\n').collect();
-            assert_eq!(&lines[..6], ["clax-ed25519 v2", "POST", "/api/queues/basis/reporter-tokens", "127.0.0.1:7480", "1760000000", NONCE]);
+            assert_eq!(
+                &lines[..6],
+                ["clax-ed25519 v2", "POST", "/api/queues/basis/reporter-tokens", "127.0.0.1:7480", "1760000000", NONCE]
+            );
             assert_eq!(lines[7], sha256_hex(b"cxq_TESTONLY"), "the grant's token, by its hash only");
             Ok([7; 64])
         }
