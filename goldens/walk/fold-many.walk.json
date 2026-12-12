@@ -16,7 +16,7 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Item 6 über — long… – Item 10 über — long…",
+        "said": "Item 6 über — long label that goes past twenty-two – Item 10 über — long label that goes past twenty-two",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       },
       {
@@ -56,7 +56,7 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Item 30 über — long… – Item 34 über — long…",
+        "said": "Item 30 über — long label that goes past twenty-two – Item 34 über — long label that goes past twenty-two",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       },
       {

@@ -8,7 +8,7 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Paragraph 0 fold… – Paragraph 4 page row…",
+        "said": "Paragraph 0 fold café page row naïve viewer seat über gate… – Paragraph 4 page row naïve viewer seat über gate deck fold…",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       },
       {
@@ -16,7 +16,7 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Paragraph 5 viewer… – Paragraph 9 über…",
+        "said": "Paragraph 5 viewer seat über gate deck fold café page row… – Paragraph 9 über gate deck fold café page row naïve viewer…",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       },
       {
@@ -24,7 +24,7 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Paragraph 10 fold… – Paragraph 14 page…",
+        "said": "Paragraph 10 fold café page row naïve viewer seat über… – Paragraph 14 page row naïve viewer seat über gate deck…",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       },
       {
@@ -32,7 +32,7 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Paragraph 15 viewer… – Paragraph 19 über…",
+        "said": "Paragraph 15 viewer seat über gate deck fold café page row… – Paragraph 19 über gate deck fold café page row naïve…",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       },
       {
@@ -40,7 +40,7 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Paragraph 20 fold… – Paragraph 20 fold…",
+        "said": "Paragraph 20 fold café page row naïve viewer seat über… – Paragraph 20 fold café page row naïve viewer seat über…",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       },
       {
@@ -48,7 +48,7 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Paragraph 21 row… – Paragraph 25 viewer…",
+        "said": "Paragraph 21 row naïve viewer seat über gate deck fold… – Paragraph 25 viewer seat über gate deck fold café page row…",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       },
       {
@@ -56,7 +56,7 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Paragraph 26 gate… – Paragraph 30 fold…",
+        "said": "Paragraph 26 gate deck fold café page row naïve viewer… – Paragraph 30 fold café page row naïve viewer seat über…",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       },
       {
@@ -64,7 +64,7 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Paragraph 31 row… – Paragraph 35 viewer…",
+        "said": "Paragraph 31 row naïve viewer seat über gate deck fold… – Paragraph 35 viewer seat über gate deck fold café page row…",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       },
       {
@@ -72,7 +72,7 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Paragraph 36 gate… – Paragraph 40 fold…",
+        "said": "Paragraph 36 gate deck fold café page row naïve viewer… – Paragraph 40 fold café page row naïve viewer seat über…",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       },
       {
@@ -80,7 +80,7 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Paragraph 41 row… – Paragraph 41 row…",
+        "said": "Paragraph 41 row naïve viewer seat über gate deck fold… – Paragraph 41 row naïve viewer seat über gate deck fold…",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       },
       {
@@ -88,7 +88,7 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Paragraph 42 seat… – Paragraph 46 gate…",
+        "said": "Paragraph 42 seat über gate deck fold café page row naïve… – Paragraph 46 gate deck fold café page row naïve viewer…",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       },
       {
@@ -96,7 +96,7 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Paragraph 47 café… – Paragraph 51 row…",
+        "said": "Paragraph 47 café page row naïve viewer seat über gate… – Paragraph 51 row naïve viewer seat über gate deck fold…",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       },
       {
@@ -104,7 +104,7 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Paragraph 52 seat… – Paragraph 56 gate…",
+        "said": "Paragraph 52 seat über gate deck fold café page row naïve… – Paragraph 56 gate deck fold café page row naïve viewer…",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       },
       {
@@ -112,10 +112,10 @@
         "check": "nested-runs",
         "kind": "restructure",
         "blocks": true,
-        "said": "Paragraph 57 café… – Sub two",
+        "said": "Paragraph 57 café page row naïve viewer seat über gate… – Sub two",
         "reduction": "group the list by what its items share, so one level of runs holds it"
       }
     ]
   },
-  "verdict": "The artificial viewer is stuck on \"Paragraph 0 fold… – Paragraph 4 page row…\" (words › long › part-1 › part-1): group the list by what its items share, so one level of runs holds it."
+  "verdict": "The artificial viewer is stuck on \"Paragraph 0 fold café page row naïve viewer seat über gate… \" (words › long › part-1 › part-1): group the list by what its items share, so one level of runs holds it."
 }

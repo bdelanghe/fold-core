@@ -27,6 +27,12 @@ fn walks_at_byte_parity() {
             println!("{name}: {} findings, byte parity", want["walk"]["findings"].as_array().unwrap().len());
             continue;
         }
+        // `FOLD_BLESS=1 cargo test --test walk` rewrites a walk golden that differs, as the other golden tests here do.
+        if std::env::var("FOLD_BLESS").is_ok() {
+            fs::write(dir.join(format!("{name}.walk.json")), serde_json::to_string_pretty(&got).unwrap() + "\n").unwrap();
+            println!("{name}: blessed");
+            continue;
+        }
         println!("{name}: DIFFERS");
         for k in ["walk", "verdict", "facto"] {
             if want[k] != got[k] {
