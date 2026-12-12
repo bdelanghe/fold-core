@@ -246,10 +246,6 @@ fn kids_of(o: &Value) -> Vec<&Value> {
     out
 }
 
-fn short(x: &str) -> String {
-    clip(x.strip_suffix('…').unwrap_or(x), 22)
-}
-
 /// The first whole sentence within 90 code units: `/^.{1,90}?[.!?](?=\s|$)/`.
 fn first_sentence(h: &str) -> Option<String> {
     let u: Vec<u16> = h.encode_utf16().collect();
@@ -405,7 +401,9 @@ impl Folder<'_> {
             for i in 0..count {
                 let run = &kids[(i * size).min(kids.len())..((i + 1) * size).min(kids.len())];
                 let id = format!("part-{}", i + 1);
-                let title = format!("{} – {}", short(&label(run[0])), short(&label(run[run.len() - 1])));
+                // Whole labels, never cut to a few words with "…": a run's name is what a screen reader says for it, and a cut name
+                // ("Push and deploy… – orthrus has not…") says nothing (Bobby 2026-12-12, Basis Needs you).
+                let title = format!("{} – {}", label(run[0]), label(run[run.len() - 1]));
                 n.borrow_mut().kids.push(Kid { id: id.clone(), title: title.clone(), hint: None, href: None });
                 let mp = with(path, &id);
                 let m = self.put(&mp, Node { title: title.clone(), trail: trail.clone(), ..Default::default() });
