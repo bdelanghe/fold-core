@@ -730,3 +730,14 @@ fn a_private_prefix_holds_whatever_case_the_path_is_typed_in() {
     }
     let _ = fs::remove_dir_all(&s.root);
 }
+
+/// A sitemap (Basis's /sitemap.xml, the tailnet's sitemap index) is served as XML, not application/octet-stream (a download).
+#[test]
+fn a_sitemap_is_served_as_xml() {
+    let s = site("xml");
+    fs::write(s.root.join("sitemap.xml"), "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"></sitemapindex>\n").unwrap();
+    let res = respond(&s, &req("GET", "/sitemap.xml", &[], ""));
+    assert_eq!(res.status, 200);
+    assert_eq!(res.header("Content-Type"), Some("application/xml; charset=utf-8"));
+    let _ = fs::remove_dir_all(&s.root);
+}
