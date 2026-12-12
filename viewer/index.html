@@ -78,7 +78,7 @@
 import { core } from "./fold-core.js";
 import { KINDS, kindView, rotorKey, rotorStart } from "./rotor.js";
 import { toDom, liveLine } from "./fold-dom.js";
-import { at, beside, dataOf, docId, foldNodes, graft, haecceityOf, href as link, liveFolds, liveNodes, manifestRoot, modeOf, open, pathOf, shows, since, stamp, viewOf } from "./view.js";
+import { at, beside, dataOf, docId, foldNodes, graft, haecceityOf, href as link, liveFolds, liveNodes, manifestRoot, modeOf, open, pathOf, registerWebMcp, shows, since, stamp, viewOf } from "./view.js";
 import { ENDPOINTS, intentOk, notifyHere, notifyRefresh, readNeeds, sign } from "./sign.js";
 import { embed } from "./clax.js";
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -354,6 +354,8 @@ embed({ at: () => ({ fold: data.source ? haecceityOf(data.source, pathOf(locatio
   .catch((e) => { document.body.dataset.clax = `failed: ${e?.message ?? e}`; });
 // The producer rewrites the document every few minutes: read it again each minute, and show a change in place (focus stays).
 setInterval(async () => { if (await load()) render(false); }, 60_000);
+// WebMCP: read-only tools over the folds already read (view.js registerWebMcp), so an agent reads Basis instead of scraping it.
+registerWebMcp(document, () => ({ nodes, path: pathOf(location.hash) }));
 // The live state (fold-live meta's stream) as the hint of its seat's row, never a line of its own (01M620P439). `snapshot` and
 // `tick` (10 s) carry it all, `seat` one seat; a dropped stream reads as offline since the last tick.
 const liveMeta = document.querySelector('meta[name="fold-live"]');

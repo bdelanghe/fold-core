@@ -372,3 +372,40 @@ export function since(at, now, timeZone) {
   const age = m < 1 ? "less than a minute ago" : m < 60 ? rel.format(-m, "minute") : m < 48 * 60 ? rel.format(-Math.floor(m / 60), "hour") : rel.format(-Math.floor(m / 1440), "day");
   return `Not updated since ${when}, ${age}.`;
 }
+
+/** One fold as an agent reads it: its path (as the address names it), title, text, when and where its data is from, and its rows. */
+export function foldOf(nodes, path) {
+  const n = nodes.get(docId(path));
+  if (!n) return { path: path.join("/"), found: false };
+  return {
+    path: path.join("/"), title: n.title, text: [].concat(n.text ?? []), updated: n.updated ?? null, source: n.source ?? null,
+    rows: (n.kids ?? []).map((k) => ({ title: k.title, hint: k.hint ?? null, ...(k.href ? { href: k.href } : { path: [...path, k.id].join("/") }) })),
+  };
+}
+
+/** WebMCP (https://webmachinelearning.github.io/webmcp/; home programs/fold-viewer/fold-ax.js registerWebMcp, ported): where the
+ * browser has it (`document.modelContext`, Chrome 150+; before that `navigator.modelContext`) the page offers read-only tools over the
+ * folds the viewer already read: no new read, no write, nothing specific to one document. `read()` gives { nodes, path }.
+ *   basis_current_fold         the fold on screen
+ *   basis_read_fold {path}     any fold, by the path its address names (`needs`, `needs/part-1`); "" is the top
+ *   basis_list_folds           the top's rows, each with its path
+ * Returns the names it registered (none where the browser has no modelContext). */
+export function registerWebMcp(doc, read) {
+  const ctx = doc?.modelContext ?? doc?.defaultView?.navigator?.modelContext;
+  if (typeof ctx?.registerTool !== "function") return [];
+  const split = (p) => (typeof p === "string" && p.replace(/^#?\/?/, "") ? p.replace(/^#?\/?/, "").split("/").map(decodeURIComponent) : []);
+  const tools = [
+    { name: "basis_current_fold", description: "Read-only. The Basis fold open on screen: its path, title, text, when its data was written, and its rows (title, hint, path or link).",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false }, run: () => { const { nodes, path } = read(); return foldOf(nodes, path); } },
+    { name: "basis_read_fold", description: "Read-only. Any Basis fold by its path, as the address names it after #/ (for example needs for Needs you); an empty path is the top. Its title, text, when its data was written, and its rows.",
+      inputSchema: { type: "object", properties: { path: { type: "string", description: "The fold's path, for example needs or needs/part-1." } }, required: ["path"], additionalProperties: false },
+      run: (args) => foldOf(read().nodes, split(args?.path)) },
+    { name: "basis_list_folds", description: "Read-only. The top of Basis: each fold it lists, with its title, hint and the path basis_read_fold takes.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false }, run: () => foldOf(read().nodes, []) },
+  ];
+  for (const t of tools) {
+    const tool = { name: t.name, title: t.name, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true, untrustedContentHint: true }, execute: t.run };
+    try { Promise.resolve(ctx.registerTool(tool)).catch(() => {}); } catch {}
+  }
+  return tools.map((t) => t.name);
+}

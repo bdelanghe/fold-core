@@ -801,3 +801,30 @@ test("rotor: no layout shift: the drawer is fixed out of the page's flow, outsid
   expect(html).toContain("if (fx.say) say(fx.say);");
   expect((html.match(/aria-live|role="status"/g) ?? []).length).toBe(1);
 });
+
+// WebMCP (view.js registerWebMcp): read-only tools over the folds already read; none where the browser has no modelContext.
+test("WebMCP: three read-only tools over the folds the viewer holds, and nothing where there is no modelContext", async () => {
+  const { registerWebMcp, foldOf } = await import("./view.js");
+  expect(registerWebMcp({}, () => ({ nodes: new Map(), path: [] }))).toEqual([]);
+  const got: any[] = [];
+  const nodes = new Map<string, any>([
+    ["root", { title: "Everything", kids: [{ id: "needs", title: "Needs you", hint: "What the agents need from you." }] }],
+    ["needs", { title: "Needs you", text: "What the agents need from you, each with what to do.", updated: "2026-12-12T15:34:52.895Z", source: "fleet-map",
+      kids: [{ id: "a", title: "Yes or no: let bd-ci-eval run PR jobs for bounded-systems repos (home 2074)" }, { id: "back", title: "Back to the top", href: "#/" }] }],
+  ]);
+  let path: string[] = ["needs"];
+  const names = registerWebMcp({ modelContext: { registerTool: (t: any) => { got.push(t); } } }, () => ({ nodes, path }));
+  expect(names).toEqual(["basis_current_fold", "basis_read_fold", "basis_list_folds"]);
+  expect(got.every((t) => t.annotations.readOnlyHint === true)).toBe(true);
+  const by = (n: string) => got.find((t) => t.name === n);
+  expect(by("basis_current_fold").execute({}).rows).toEqual([
+    { title: "Yes or no: let bd-ci-eval run PR jobs for bounded-systems repos (home 2074)", hint: null, path: "needs/a" },
+    { title: "Back to the top", hint: null, href: "#/" },
+  ]);
+  expect(by("basis_read_fold").execute({ path: "#/needs" }).title).toBe("Needs you");
+  expect(by("basis_read_fold").execute({ path: "nowhere" })).toEqual({ path: "nowhere", found: false });
+  expect(by("basis_list_folds").execute({}).rows).toEqual([{ title: "Needs you", hint: "What the agents need from you.", path: "needs" }]);
+  path = [];
+  expect(by("basis_current_fold").execute({}).title).toBe("Everything");
+  expect(foldOf(nodes, ["needs"]).text).toEqual(["What the agents need from you, each with what to do."]);
+});
