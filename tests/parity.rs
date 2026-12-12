@@ -61,6 +61,12 @@ fn goldens_at_byte_parity() {
         let read = |p: &str| files.get(p).and_then(Value::as_str).map(str::to_string);
         let got = serde_json::to_value(fold(&with_sources(&case["root"], &read), &opts)).unwrap();
         let (ws, gs) = (serde_json::to_string(&want).unwrap(), serde_json::to_string(&got).unwrap());
+        // `FOLD_BLESS=1 cargo test --test parity` rewrites a golden that differs, as every other golden test here does.
+        if ws != gs && std::env::var("FOLD_BLESS").is_ok() {
+            fs::write(dir.join(format!("{name}.folds.json")), serde_json::to_string_pretty(&got).unwrap() + "\n").unwrap();
+            println!("{name}: blessed");
+            continue;
+        }
         if ws == gs {
             println!("{name}: {} folds, byte parity", want.as_array().unwrap().len());
         } else {

@@ -157,7 +157,7 @@
         },
         {
           "id": "part-2",
-          "title": "Item 6 über — long… – Item 10 über — long…"
+          "title": "Item 6 über — long label that goes past twenty-two – Item 10 über — long label that goes past twenty-two"
         },
         {
           "id": "part-3",
@@ -281,7 +281,7 @@
   [
     "big~part-1~part-2",
     {
-      "title": "Item 6 über — long… – Item 10 über — long…",
+      "title": "Item 6 über — long label that goes past twenty-two – Item 10 über — long label that goes past twenty-two",
       "trail": [
         "Many",
         "Thirty-seven",
@@ -319,7 +319,7 @@
         "Many",
         "Thirty-seven",
         "Same name – Same name",
-        "Item 6 über — long… – Item 10 über — long…"
+        "Item 6 über — long label that goes past twenty-two – Item 10 über — long label that goes past twenty-two"
       ],
       "kids": [],
       "updated": "2026-10-28T16:00:00.000Z",
@@ -334,7 +334,7 @@
         "Many",
         "Thirty-seven",
         "Same name – Same name",
-        "Item 6 über — long… – Item 10 über — long…"
+        "Item 6 über — long label that goes past twenty-two – Item 10 über — long label that goes past twenty-two"
       ],
       "kids": [],
       "updated": "2026-10-28T16:00:00.000Z",
@@ -349,7 +349,7 @@
         "Many",
         "Thirty-seven",
         "Same name – Same name",
-        "Item 6 über — long… – Item 10 über — long…"
+        "Item 6 über — long label that goes past twenty-two – Item 10 über — long label that goes past twenty-two"
       ],
       "kids": [],
       "updated": "2026-10-28T16:00:00.000Z",
@@ -364,7 +364,7 @@
         "Many",
         "Thirty-seven",
         "Same name – Same name",
-        "Item 6 über — long… – Item 10 über — long…"
+        "Item 6 über — long label that goes past twenty-two – Item 10 über — long label that goes past twenty-two"
       ],
       "kids": [],
       "updated": "2026-10-28T16:00:00.000Z",
@@ -379,7 +379,7 @@
         "Many",
         "Thirty-seven",
         "Same name – Same name",
-        "Item 6 über — long… – Item 10 über — long…"
+        "Item 6 über — long label that goes past twenty-two – Item 10 über — long label that goes past twenty-two"
       ],
       "kids": [],
       "updated": "2026-10-28T16:00:00.000Z",
@@ -602,7 +602,7 @@
         },
         {
           "id": "part-3",
-          "title": "Item 30 über — long… – Item 34 über — long…"
+          "title": "Item 30 über — long label that goes past twenty-two – Item 34 über — long label that goes past twenty-two"
         },
         {
           "id": "part-4",
@@ -830,7 +830,7 @@
   [
     "big~part-2~part-3",
     {
-      "title": "Item 30 über — long… – Item 34 über — long…",
+      "title": "Item 30 über — long label that goes past twenty-two – Item 34 über — long label that goes past twenty-two",
       "trail": [
         "Many",
         "Thirty-seven",
@@ -868,7 +868,7 @@
         "Many",
         "Thirty-seven",
         "Item 20 plain – Same name",
-        "Item 30 über — long… – Item 34 über — long…"
+        "Item 30 über — long label that goes past twenty-two – Item 34 über — long label that goes past twenty-two"
       ],
       "kids": [],
       "updated": "2026-10-28T16:00:00.000Z",
@@ -883,7 +883,7 @@
         "Many",
         "Thirty-seven",
         "Item 20 plain – Same name",
-        "Item 30 über — long… – Item 34 über — long…"
+        "Item 30 über — long label that goes past twenty-two – Item 34 über — long label that goes past twenty-two"
       ],
       "kids": [],
       "updated": "2026-10-28T16:00:00.000Z",
@@ -898,7 +898,7 @@
         "Many",
         "Thirty-seven",
         "Item 20 plain – Same name",
-        "Item 30 über — long… – Item 34 über — long…"
+        "Item 30 über — long label that goes past twenty-two – Item 34 über — long label that goes past twenty-two"
       ],
       "kids": [],
       "updated": "2026-10-28T16:00:00.000Z",
@@ -913,7 +913,7 @@
         "Many",
         "Thirty-seven",
         "Item 20 plain – Same name",
-        "Item 30 über — long… – Item 34 über — long…"
+        "Item 30 über — long label that goes past twenty-two – Item 34 über — long label that goes past twenty-two"
       ],
       "kids": [],
       "updated": "2026-10-28T16:00:00.000Z",
@@ -928,7 +928,7 @@
         "Many",
         "Thirty-seven",
         "Item 20 plain – Same name",
-        "Item 30 über — long… – Item 34 über — long…"
+        "Item 30 über — long label that goes past twenty-two – Item 34 über — long label that goes past twenty-two"
       ],
       "kids": [],
       "updated": "2026-10-28T16:00:00.000Z",

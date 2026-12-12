@@ -10,7 +10,7 @@ Data from golden, Oct 28, 2026 at 4:00 PM
 in: Many › Thirty-seven
 # Same name – Same name
 Same name – Item 5 naïve café  → big/part-1/part-1
-Item 6 über — long… – Item 10 über — long…  → big/part-1/part-2
+Item 6 über — long label that goes past twenty-two – Item 10 über — long label that goes past twenty-two  → big/part-1/part-2
 Item 11 😀 emoji start – Item 15 😀 emoji start  → big/part-1/part-3
 Item 16 plain – Same name  → big/part-1/part-4
 
@@ -50,7 +50,7 @@ Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ big/part-1/part-2
 in: Many › Thirty-seven › Same name – Same name
-# Item 6 über — long… – Item 10 über — long…
+# Item 6 über — long label that goes past twenty-two – Item 10 über — long label that goes past twenty-two
 Item 6 über — long label that goes past twenty-two  → big/part-1/part-2/item-6-ber-long-label-that-goes-past-twenty-two
 Same name  → big/part-1/part-2/same-name
 Item 8 plain  → big/part-1/part-2/item-8-plain
@@ -58,27 +58,27 @@ Item 9 naïve café  → big/part-1/part-2/item-9-na-ve-caf
 Item 10 über — long label that goes past twenty-two  → big/part-1/part-2/item-10-ber-long-label-that-goes-past-twenty-two
 
 @ big/part-1/part-2/item-10-ber-long-label-that-goes-past-twenty-two
-in: Many › Thirty-seven › Same name – Same name › Item 6 über — long… – Item 10 über — long…
+in: Many › Thirty-seven › Same name – Same name › Item 6 über — long label that goes past twenty-two – Item 10 über — long label that goes past twenty-two
 # Item 10 über — long label that goes past twenty-two
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ big/part-1/part-2/item-6-ber-long-label-that-goes-past-twenty-two
-in: Many › Thirty-seven › Same name – Same name › Item 6 über — long… – Item 10 über — long…
+in: Many › Thirty-seven › Same name – Same name › Item 6 über — long label that goes past twenty-two – Item 10 über — long label that goes past twenty-two
 # Item 6 über — long label that goes past twenty-two
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ big/part-1/part-2/item-8-plain
-in: Many › Thirty-seven › Same name – Same name › Item 6 über — long… – Item 10 über — long…
+in: Many › Thirty-seven › Same name – Same name › Item 6 über — long label that goes past twenty-two – Item 10 über — long label that goes past twenty-two
 # Item 8 plain
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ big/part-1/part-2/item-9-na-ve-caf
-in: Many › Thirty-seven › Same name – Same name › Item 6 über — long… – Item 10 über — long…
+in: Many › Thirty-seven › Same name – Same name › Item 6 über — long label that goes past twenty-two – Item 10 über — long label that goes past twenty-two
 # Item 9 naïve café
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ big/part-1/part-2/same-name
-in: Many › Thirty-seven › Same name – Same name › Item 6 über — long… – Item 10 über — long…
+in: Many › Thirty-seven › Same name – Same name › Item 6 über — long label that goes past twenty-two – Item 10 über — long label that goes past twenty-two
 # Same name
 Data from golden, Oct 28, 2026 at 4:00 PM
 
@@ -149,7 +149,7 @@ in: Many › Thirty-seven
 # Item 20 plain – Same name
 Item 20 plain – Item 24 plain  → big/part-2/part-1
 Same name – Item 29 naïve café  → big/part-2/part-2
-Item 30 über — long… – Item 34 über — long…  → big/part-2/part-3
+Item 30 über — long label that goes past twenty-two – Item 34 über — long label that goes past twenty-two  → big/part-2/part-3
 Item 35 😀 emoji start – Same name  → big/part-2/part-4
 
 @ big/part-2/part-1
@@ -222,7 +222,7 @@ Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ big/part-2/part-3
 in: Many › Thirty-seven › Item 20 plain – Same name
-# Item 30 über — long… – Item 34 über — long…
+# Item 30 über — long label that goes past twenty-two – Item 34 über — long label that goes past twenty-two
 Item 30 über — long label that goes past twenty-two  → big/part-2/part-3/item-30-ber-long-label-that-goes-past-twenty-two
 Same name  → big/part-2/part-3/same-name
 Item 32 plain  → big/part-2/part-3/item-32-plain
@@ -230,27 +230,27 @@ Item 33 naïve café  → big/part-2/part-3/item-33-na-ve-caf
 Item 34 über — long label that goes past twenty-two  → big/part-2/part-3/item-34-ber-long-label-that-goes-past-twenty-two
 
 @ big/part-2/part-3/item-30-ber-long-label-that-goes-past-twenty-two
-in: Many › Thirty-seven › Item 20 plain – Same name › Item 30 über — long… – Item 34 über — long…
+in: Many › Thirty-seven › Item 20 plain – Same name › Item 30 über — long label that goes past twenty-two – Item 34 über — long label that goes past twenty-two
 # Item 30 über — long label that goes past twenty-two
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ big/part-2/part-3/item-32-plain
-in: Many › Thirty-seven › Item 20 plain – Same name › Item 30 über — long… – Item 34 über — long…
+in: Many › Thirty-seven › Item 20 plain – Same name › Item 30 über — long label that goes past twenty-two – Item 34 über — long label that goes past twenty-two
 # Item 32 plain
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ big/part-2/part-3/item-33-na-ve-caf
-in: Many › Thirty-seven › Item 20 plain – Same name › Item 30 über — long… – Item 34 über — long…
+in: Many › Thirty-seven › Item 20 plain – Same name › Item 30 über — long label that goes past twenty-two – Item 34 über — long label that goes past twenty-two
 # Item 33 naïve café
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ big/part-2/part-3/item-34-ber-long-label-that-goes-past-twenty-two
-in: Many › Thirty-seven › Item 20 plain – Same name › Item 30 über — long… – Item 34 über — long…
+in: Many › Thirty-seven › Item 20 plain – Same name › Item 30 über — long label that goes past twenty-two – Item 34 über — long label that goes past twenty-two
 # Item 34 über — long label that goes past twenty-two
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ big/part-2/part-3/same-name
-in: Many › Thirty-seven › Item 20 plain – Same name › Item 30 über — long… – Item 34 über — long…
+in: Many › Thirty-seven › Item 20 plain – Same name › Item 30 über — long label that goes past twenty-two – Item 34 über — long label that goes past twenty-two
 # Same name
 Data from golden, Oct 28, 2026 at 4:00 PM
 

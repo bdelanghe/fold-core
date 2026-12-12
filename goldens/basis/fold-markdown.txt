@@ -17,16 +17,16 @@ Data from golden, Oct 28, 2026 at 4:00 PM
 @ plan/rules
 in: Pages › Plan
 # Rules
-Heading fold row… – Section slide…  → plan/rules/part-1
-Agent café gate… – And budget über a…  → plan/rules/part-2
-Section word screen… – … and a list café…  → plan/rules/part-3
-Of › seat rule row… – Row screen naïve and…  → plan/rules/part-4
-Gate heading of… – A nested heading  → plan/rules/part-5
+Heading fold row item 😀 seat. – Section slide heading page hint gate fold rule über screen…  → plan/rules/part-1
+Agent café gate heading rule reader café hint › deck walk… – And budget über a gate budget “quoted” gate a – walk ›…  → plan/rules/part-2
+Section word screen café page list › walk word rule list… – … and a list café reader the the rule and heading a the…  → plan/rules/part-3
+Of › seat rule row fold the fold deck word a – gate a a… – Row screen naïve and deck deck budget “quoted” item…  → plan/rules/part-4
+Gate heading of slide naïve deck screen reader gate seat… – A nested heading  → plan/rules/part-5
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-1
 in: Pages › Plan › Rules
-# Heading fold row… – Section slide…
+# Heading fold row item 😀 seat. – Section slide heading page hint gate fold rule über screen…
 Heading fold row item 😀 seat.  → plan/rules/part-1/p1
 Café viewer café section page heading heading café screen…  → plan/rules/part-1/p2
 Über … 😀 viewer › and walk hint 😀 … screen row list row…  → plan/rules/part-1/p3
@@ -34,7 +34,7 @@ Budget and fold page to row budget budget slide hint hint…  → plan/rules/par
 Section slide heading page hint gate fold rule über screen…  → plan/rules/part-1/p5
 
 @ plan/rules/part-1/p1
-in: Pages › Plan › Rules › Heading fold row… – Section slide…
+in: Pages › Plan › Rules › Heading fold row item 😀 seat. – Section slide heading page hint gate fold rule über screen…
 # Heading fold row item 😀 seat.
 Of café agent budget … deck café slide deck page seat a über – to deck the slide the list … gate › viewer heading item item gate über heading naïve café.
 To row “quoted” row 😀 agent rule a reader and.
@@ -45,7 +45,7 @@ Rule über screen viewer deck a naïve deck item deck seat heading hint of 😀 
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-1/p2
-in: Pages › Plan › Rules › Heading fold row… – Section slide…
+in: Pages › Plan › Rules › Heading fold row item 😀 seat. – Section slide heading page hint gate fold rule über screen…
 # Café viewer café section page heading heading café screen…
 Café viewer café section page heading heading café screen 😀 “quoted” agent hint walk viewer row section viewer.
 Über and a and of budget gate and slide list › section rule café … gate – “quoted” row the item the screen of section screen screen café page ›.
@@ -56,7 +56,7 @@ Row “quoted” walk section seat 😀 über walk “quoted” deck.
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-1/p3
-in: Pages › Plan › Rules › Heading fold row… – Section slide…
+in: Pages › Plan › Rules › Heading fold row item 😀 seat. – Section slide heading page hint gate fold rule über screen…
 # Über … 😀 viewer › and walk hint 😀 … screen row list row…
 Über … 😀 viewer › and walk hint 😀 … screen row list row 😀 page reader walk viewer a of slide the agent budget rule budget to.
 And deck agent über and naïve of rule.
@@ -68,7 +68,7 @@ Reader page screen … café a seat to.
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-1/p4
-in: Pages › Plan › Rules › Heading fold row… – Section slide…
+in: Pages › Plan › Rules › Heading fold row item 😀 seat. – Section slide heading page hint gate fold rule über screen…
 # Budget and fold page to row budget budget slide hint hint…
 Budget and fold page to row budget budget slide hint hint – seat hint agent viewer deck deck section seat › item of of page deck naïve page budget über item section.
 Heading viewer walk heading and budget screen item gate deck the budget gate list screen item fold screen – – a item budget reader.
@@ -80,7 +80,7 @@ Viewer seat budget … … › budget hint café rule seat 😀 section gate to 
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-1/p5
-in: Pages › Plan › Rules › Heading fold row… – Section slide…
+in: Pages › Plan › Rules › Heading fold row item 😀 seat. – Section slide heading page hint gate fold rule über screen…
 # Section slide heading page hint gate fold rule über screen…
 Section slide heading page hint gate fold rule über screen agent › budget viewer the café slide gate a slide naïve … list budget “quoted” › gate naïve fold budget naïve slide – of.
 Seat the über – seat a to 😀.
@@ -92,7 +92,7 @@ Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-2
 in: Pages › Plan › Rules
-# Agent café gate… – And budget über a…
+# Agent café gate heading rule reader café hint › deck walk… – And budget über a gate budget “quoted” gate a – walk ›…
 Agent café gate heading rule reader café hint › deck walk…  → plan/rules/part-2/p6
 – agent über the viewer agent über hint of to to and hint…  → plan/rules/part-2/p7
 Viewer gate viewer gate deck walk café page heading über…  → plan/rules/part-2/p8
@@ -100,7 +100,7 @@ Viewer café to hint the slide word the list seat reader…  → plan/rules/part
 And budget über a gate budget “quoted” gate a – walk ›…  → plan/rules/part-2/p10
 
 @ plan/rules/part-2/p10
-in: Pages › Plan › Rules › Agent café gate… – And budget über a…
+in: Pages › Plan › Rules › Agent café gate heading rule reader café hint › deck walk… – And budget über a gate budget “quoted” gate a – walk ›…
 # And budget über a gate budget “quoted” gate a – walk ›…
 And budget über a gate budget “quoted” gate a – walk › heading heading fold a page screen section – a word 😀 a viewer slide budget the.
 List a walk of viewer naïve › list word a › item a hint slide viewer.
@@ -111,7 +111,7 @@ Viewer and naïve café – 😀 gate walk list heading agent page seat page row
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-2/p6
-in: Pages › Plan › Rules › Agent café gate… – And budget über a…
+in: Pages › Plan › Rules › Agent café gate heading rule reader café hint › deck walk… – And budget über a gate budget “quoted” gate a – walk ›…
 # Agent café gate heading rule reader café hint › deck walk…
 Agent café gate heading rule reader café hint › deck walk slide naïve seat 😀 “quoted”.
 Of walk – fold row list rule – agent reader deck seat fold rule section rule hint item.
@@ -125,7 +125,7 @@ List 😀 a › naïve screen.
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-2/p7
-in: Pages › Plan › Rules › Agent café gate… – And budget über a…
+in: Pages › Plan › Rules › Agent café gate heading rule reader café hint › deck walk… – And budget über a gate budget “quoted” gate a – walk ›…
 # – agent über the viewer agent über hint of to to and hint…
 – agent über the viewer agent über hint of to to and hint – agent seat über rule to a heading café rule gate the café › section section walk heading –.
 Row page 😀 heading slide list a word.
@@ -136,7 +136,7 @@ Café and item fold row word screen café seat row.
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-2/p8
-in: Pages › Plan › Rules › Agent café gate… – And budget über a…
+in: Pages › Plan › Rules › Agent café gate heading rule reader café hint › deck walk… – And budget über a gate budget “quoted” gate a – walk ›…
 # Viewer gate viewer gate deck walk café page heading über…
 Viewer gate viewer gate deck walk café page heading über “quoted” über item to über slide café section and list deck section walk seat hint slide list hint section walk heading … über page.
 And section to … row viewer item rule page item section screen hint naïve and a walk › word walk.
@@ -148,7 +148,7 @@ Budget deck walk budget rule the reader › rule gate agent › slide a rule and
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-2/p9
-in: Pages › Plan › Rules › Agent café gate… – And budget über a…
+in: Pages › Plan › Rules › Agent café gate heading rule reader café hint › deck walk… – And budget über a gate budget “quoted” gate a – walk ›…
 # Viewer café to hint the slide word the list seat reader…
 Viewer café to hint the slide word the list seat reader fold to word café › slide word.
 Item über screen … page café budget deck viewer row section gate slide über “quoted” naïve budget budget row rule café list.
@@ -160,7 +160,7 @@ Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-3
 in: Pages › Plan › Rules
-# Section word screen… – … and a list café…
+# Section word screen café page list › walk word rule list… – … and a list café reader the the rule and heading a the…
 Section word screen café page list › walk word rule list…  → plan/rules/part-3/p11
 List walk seat slide – and section fold section 😀.  → plan/rules/part-3/p12
 Item row walk row café to gate – agent … walk and screen…  → plan/rules/part-3/p13
@@ -168,7 +168,7 @@ And – section row über to heading viewer 😀 item page…  → plan/rules/pa
 … and a list café reader the the rule and heading a the…  → plan/rules/part-3/p15
 
 @ plan/rules/part-3/p11
-in: Pages › Plan › Rules › Section word screen… – … and a list café…
+in: Pages › Plan › Rules › Section word screen café page list › walk word rule list… – … and a list café reader the the rule and heading a the…
 # Section word screen café page list › walk word rule list…
 Section word screen café page list › walk word rule list gate walk – seat reader über – 😀 › fold › reader … naïve › gate “quoted” 😀 walk über the.
 Word agent viewer the reader fold a of “quoted” of item … café and.
@@ -181,7 +181,7 @@ Of über – to the agent word über.
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-3/p12
-in: Pages › Plan › Rules › Section word screen… – … and a list café…
+in: Pages › Plan › Rules › Section word screen café page list › walk word rule list… – … and a list café reader the the rule and heading a the…
 # List walk seat slide – and section fold section 😀.
 – slide page page screen budget word section seat reader heading to › word.
 Page über über viewer rule seat budget page item 😀 heading slide.
@@ -192,7 +192,7 @@ And › a viewer to hint deck café walk a list café naïve to – fold walk �
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-3/p13
-in: Pages › Plan › Rules › Section word screen… – … and a list café…
+in: Pages › Plan › Rules › Section word screen café page list › walk word rule list… – … and a list café reader the the rule and heading a the…
 # Item row walk row café to gate – agent … walk and screen…
 Item row walk row café to gate – agent … walk and screen item slide naïve gate item gate 😀 viewer screen list walk row reader budget deck rule agent viewer screen.
 Of viewer slide list … über a list fold agent reader café rule screen budget › budget slide budget row a … screen and 😀 walk.
@@ -202,7 +202,7 @@ Fold reader of of section gate page agent deck budget reader deck … seat “qu
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-3/p14
-in: Pages › Plan › Rules › Section word screen… – … and a list café…
+in: Pages › Plan › Rules › Section word screen café page list › walk word rule list… – … and a list café reader the the rule and heading a the…
 # And – section row über to heading viewer 😀 item page…
 And – section row über to heading viewer 😀 item page budget and seat page page viewer and hint –.
 Gate hint heading word page the page row row section viewer rule fold slide viewer section über heading rule to naïve seat 😀 … budget seat.
@@ -212,7 +212,7 @@ Viewer … deck the … café of to of slide naïve agent word fold word deck th
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-3/p15
-in: Pages › Plan › Rules › Section word screen… – … and a list café…
+in: Pages › Plan › Rules › Section word screen café page list › walk word rule list… – … and a list café reader the the rule and heading a the…
 # … and a list café reader the the rule and heading a the…
 … and a list café reader the the rule and heading a the deck hint … of the word agent über budget fold heading section viewer page and.
 Page gate word of hint fold gate to – “quoted” reader naïve café list a 😀 page fold the – row word … deck › viewer list rule a 😀.
@@ -224,7 +224,7 @@ Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-4
 in: Pages › Plan › Rules
-# Of › seat rule row… – Row screen naïve and…
+# Of › seat rule row fold the fold deck word a – gate a a… – Row screen naïve and deck deck budget “quoted” item…
 Of › seat rule row fold the fold deck word a – gate a a…  → plan/rules/part-4/p16
 And deck item item café list item … of hint › list gate…  → plan/rules/part-4/p17
 Screen to über slide naïve café budget … hint café walk…  → plan/rules/part-4/p18
@@ -232,7 +232,7 @@ The section naïve … walk 😀 😀 heading rule list a café…  → plan/rul
 Row screen naïve and deck deck budget “quoted” item…  → plan/rules/part-4/p20
 
 @ plan/rules/part-4/p16
-in: Pages › Plan › Rules › Of › seat rule row… – Row screen naïve and…
+in: Pages › Plan › Rules › Of › seat rule row fold the fold deck word a – gate a a… – Row screen naïve and deck deck budget “quoted” item…
 # Of › seat rule row fold the fold deck word a – gate a a…
 Of › seat rule row fold the fold deck word a – gate a a screen seat and über of seat rule row list.
 Seat to word gate … walk heading rule heading deck fold rule – seat a a › item “quoted” row deck gate seat fold … heading.
@@ -243,7 +243,7 @@ Seat to word gate … walk heading rule heading deck fold rule – seat a a › 
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-4/p17
-in: Pages › Plan › Rules › Of › seat rule row… – Row screen naïve and…
+in: Pages › Plan › Rules › Of › seat rule row fold the fold deck word a – gate a a… – Row screen naïve and deck deck budget “quoted” item…
 # And deck item item café list item … of hint › list gate…
 And deck item item café list item … of hint › list gate slide.
 Word rule slide agent “quoted” row list screen viewer page of to naïve hint reader reader › 😀 fold rule.
@@ -254,7 +254,7 @@ The viewer section naïve budget heading café … agent row “quoted” page i
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-4/p18
-in: Pages › Plan › Rules › Of › seat rule row… – Row screen naïve and…
+in: Pages › Plan › Rules › Of › seat rule row fold the fold deck word a – gate a a… – Row screen naïve and deck deck budget “quoted” item…
 # Screen to über slide naïve café budget … hint café walk…
 Screen to über slide naïve café budget … hint café walk the … agent deck budget word – viewer agent walk “quoted” page walk rule über screen – and gate page the screen screen.
 › gate 😀 section – reader heading – walk item word list deck word a hint.
@@ -264,7 +264,7 @@ Page item › word – reader to heading viewer viewer café rule 😀 rule fold
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-4/p19
-in: Pages › Plan › Rules › Of › seat rule row… – Row screen naïve and…
+in: Pages › Plan › Rules › Of › seat rule row fold the fold deck word a – gate a a… – Row screen naïve and deck deck budget “quoted” item…
 # The section naïve … walk 😀 😀 heading rule list a café…
 The section naïve … walk 😀 😀 heading rule list a café “quoted” slide reader the “quoted” item naïve page word deck hint word of list.
 Screen slide hint › naïve page … rule the über über naïve agent ….
@@ -274,7 +274,7 @@ Agent deck viewer of the reader 😀 😀 hint the the hint – word – gate li
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-4/p20
-in: Pages › Plan › Rules › Of › seat rule row… – Row screen naïve and…
+in: Pages › Plan › Rules › Of › seat rule row fold the fold deck word a – gate a a… – Row screen naïve and deck deck budget “quoted” item…
 # Row screen naïve and deck deck budget “quoted” item…
 Row screen naïve and deck deck budget “quoted” item heading item walk walk and slide gate page café gate café café “quoted” 😀 … naïve deck rule viewer the rule.
 And the slide “quoted” item screen reader page heading list naïve “quoted” rule rule … viewer rule of – fold reader page hint budget “quoted” and walk rule.
@@ -284,28 +284,28 @@ Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-5
 in: Pages › Plan › Rules
-# Gate heading of… – A nested heading
+# Gate heading of slide naïve deck screen reader gate seat… – A nested heading
 Gate heading of slide naïve deck screen reader gate seat…  → plan/rules/part-5/p21
 Item and word reader page page.  → plan/rules/part-5/p22
 Seat section … deck section item rule hint – of rule fold…  → plan/rules/part-5/p23
 A nested heading  → plan/rules/part-5/a-nested-heading
 
 @ plan/rules/part-5/a-nested-heading
-in: Pages › Plan › Rules › Gate heading of… – A nested heading
+in: Pages › Plan › Rules › Gate heading of slide naïve deck screen reader gate seat… – A nested heading
 # A nested heading
 Budget seat viewer hint 😀 › “quoted” list to screen word › heading the. Über to hint word and gate and list über deck!
 Deeper still  → plan/rules/part-5/a-nested-heading/deeper-still
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-5/a-nested-heading/deeper-still
-in: Pages › Plan › Rules › Gate heading of… – A nested heading › A nested heading
+in: Pages › Plan › Rules › Gate heading of slide naïve deck screen reader gate seat… – A nested heading › A nested heading
 # Deeper still
 one
 two
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-5/p21
-in: Pages › Plan › Rules › Gate heading of… – A nested heading
+in: Pages › Plan › Rules › Gate heading of slide naïve deck screen reader gate seat… – A nested heading
 # Gate heading of slide naïve deck screen reader gate seat…
 Gate heading of slide naïve deck screen reader gate seat word fold heading a a “quoted” screen viewer gate and gate and word heading agent naïve to … rule section 😀 item.
 Gate page deck page walk seat … word slide item.
@@ -317,7 +317,7 @@ Walk viewer slide list “quoted” fold fold deck gate “quoted” fold hint t
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-5/p22
-in: Pages › Plan › Rules › Gate heading of… – A nested heading
+in: Pages › Plan › Rules › Gate heading of slide naïve deck screen reader gate seat… – A nested heading
 # Item and word reader page page.
 Deck – word screen – word list seat agent gate.
 Row to gate screen walk the the budget heading slide – … screen agent heading agent the über to über.
@@ -327,7 +327,7 @@ Row budget › fold rule naïve heading viewer row “quoted” viewer hint scre
 Data from golden, Oct 28, 2026 at 4:00 PM
 
 @ plan/rules/part-5/p23
-in: Pages › Plan › Rules › Gate heading of… – A nested heading
+in: Pages › Plan › Rules › Gate heading of slide naïve deck screen reader gate seat… – A nested heading
 # Seat section … deck section item rule hint – of rule fold…
 Seat section … deck section item rule hint – of rule fold – screen über › rule viewer heading › section 😀 café of of café the to reader hint item budget reader to.
 “quoted” a a word viewer of walk row gate to reader list and deck the the slide gate 😀 agent list item deck – heading viewer item ….
