@@ -176,6 +176,8 @@ fn content_type(p: &Path) -> &'static str {
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "txt" => "text/plain; charset=utf-8",
+        // a sitemap (Basis /sitemap.xml, the tailnet's sitemap index): read as XML, never a download
+        "xml" => "application/xml; charset=utf-8",
         _ => "application/octet-stream",
     }
 }
