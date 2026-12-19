@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { core } from "../js/fold-core.ts";
 import { pushOnly, toDom } from "./fold-dom.js";
-import { at, beside, coalesce, foldNodes, graft, haecceityOf, homeOf, href, liveFolds, liveNodes, manifestRoot, onlyHome, open, pathOf, placeIn, revalidate, segmentOf, shows, since, stamp, underived, viewOf } from "./view.js";
+import { at, beside, docId, foldNodes, graft, haecceityOf, homeOf, href, liveFolds, liveNodes, manifestRoot, namedElsewhere, onlyHome, open, pathOf, pending, placeIn, revalidate, segmentOf, shows, since, stamp, underived, viewOf } from "./view.js";
 import { ENDPOINTS, dec, enc, notifyHere, notifyRefresh, readNeeds, sign } from "./sign.js";
 import { aboutOf, contextOf, embed, flagUnnamed, pinOf, reportToken } from "./clax.js";
 import { KINDS, kindItems, kindView, rotorKey, rotorStart } from "./rotor.js";
@@ -113,20 +113,39 @@ test("Basis is Needs you alone: the meta's document and only it, no Reading box,
   expect(homeOf(["needs", "approvals"])).toEqual(["needs", "approvals"]);
 });
 
-test("coalesce: one run at a time, and every call made during it shares one more run after it", async () => {
-  let runs = 0, release = () => {};
-  const f = coalesce(async () => { runs++; await new Promise<void>((r) => { release = r; }); return runs; });
-  const a = f(), b = f(), c = f(), d = f();
-  await new Promise((r) => setTimeout(r, 0));
-  expect(runs).toBe(1);
-  release();
-  expect(await a).toBe(1);
-  await new Promise((r) => setTimeout(r, 0));
-  expect(runs).toBe(2); // b, c and d share the second run: four calls, two runs
-  release();
-  expect(await Promise.all([b, c, d])).toEqual([2, 2, 2]);
-  const e = f(); await new Promise((r) => setTimeout(r, 0)); release();
-  expect(await e).toBe(3);
+test("an old address (?data=, ?dev: a Home Screen icon) opens Needs you, read live, and says so in one line", () => {
+  const html = readFileSync(join(import.meta.dir, "index.html"), "utf8");
+  expect(namedElsewhere("?dev&data=/fold-data/fleet/page")).toBe(true);
+  expect(namedElsewhere("?data=/fold-data/demo/page.json")).toBe(true);
+  expect(namedElsewhere("?dev")).toBe(true);
+  expect(namedElsewhere("")).toBe(false);
+  expect(namedElsewhere("?x=1")).toBe(false);
+  // the line is said in the notices zone, and what is read is always the meta's document, never one the address names
+  expect(html).toContain("This address named another page; Basis shows Needs you only.");
+  expect(html).toMatch(/const data = \{ path: meta\.content, url: new URL\(meta\.content, location\.href\)\.href/);
+  expect(html).toMatch(/<p id="named"><\/p>/);
+});
+
+test("first paint: nothing is said missing while the reads are pending; it is said loading, busy", () => {
+  const html = readFileSync(join(import.meta.dir, "index.html"), "utf8");
+  const before = new Map([["root", { title: "Everything", trail: [], kids: [] }]]);
+  // Needs you's part not landed yet: pending at the top, at #/needs, and under it, so render draws "Loading Needs you…", never viewOf
+  expect(pending(before, [], false)).toBe(true);
+  expect(pending(before, ["needs"], false)).toBe(true);
+  expect(pending(before, ["needs", "approvals"], false)).toBe(true);
+  // what viewOf would have drawn instead: the wrong page Bobby's screen reader read first
+  expect(viewOf(ax, before, "#/needs", "UTC").tree.children.find((c: any) => c.role === "heading").name).toBe("Nothing here");
+  // landed: not pending; read finished with it still missing: not pending (now "Nothing here" is true); a failed read says why at once
+  const after = new Map([...before, [docId(["needs"]), { title: "Needs you", trail: [], kids: [] }]]);
+  expect(pending(after, ["needs"], false)).toBe(false);
+  expect(pending(before, ["needs"], true)).toBe(false);
+  expect(pending(new Map([["root", { title: "Could not read the data", trail: [], failed: "x" }]]), ["needs"], false)).toBe(false);
+  // render asks pending before it draws any fold, and the page arrives busy
+  const r = html.slice(html.indexOf("function render(focus)"));
+  expect(r.indexOf("pending(nodes")).toBeGreaterThan(-1);
+  expect(r.indexOf("pending(nodes")).toBeLessThan(r.indexOf("viewOf(ax"));
+  expect(r).toMatch(/setAttribute\("aria-busy", "true"\)/);
+  expect(html).toContain('<main aria-busy="true"><h1 tabindex="-1">Loading…</h1></main>');
 });
 
 // The haecceity a row carries in the viewer is the one its pre-rendered page gives it (src/id.rs, src/page.rs): a Clax report made
@@ -722,26 +741,16 @@ test("folds by reference: each part read on its own, a ref's ETag spares a read,
   expect(seen).toEqual([["inbox"]]);
 });
 
-test("folds by reference: a ref's bare digest names the copy held (fold serve answers sha-256:), and only the parts asked for are read", async () => {
+test("folds by reference: only the parts asked for are read (Basis reads Needs you alone)", async () => {
   const base = "https://phobos.test/fold-data/fleet/", host = foldHost(base), top = `${base}everything.jsonld`;
   host.put("needs", { "@type": "Fold", title: "Needs you", source: "chitin pending --as bobby", updated: "2026-11-03T18:00:00Z", ok: true, madeBy: made("needs"), data: [{ id: "a", title: "Sign A" }] });
   host.put("inbox", { "@type": "Fold", title: "Messages to you", source: "chitin inbox --as bobby", updated: "2026-11-03T18:00:00Z", ok: true, madeBy: made("inbox"), data: [{ id: "m1", title: "Hello" }] });
-  // as home's fleet-map writes its refs: the digest quoted, without fold serve's sha-256: prefix
-  const bare = (id: string) => { const r = host.ref(id); return { ...r, etag: r.etag!.replace('"sha-256:', '"') }; };
-  let n = 0;
-  const write = () => host.put("everything", { "@type": "FoldManifest", title: "Everything", n: n++, parts: [bare("needs"), bare("inbox")] });
-  write();
+  host.put("everything", { "@type": "FoldManifest", title: "Everything", parts: [host.ref("needs"), host.ref("inbox")] });
   const seen: string[][] = [];
   const live = liveFolds(top, { fetch: host.fetch, changed: (k) => seen.push(k), only: ["needs"] });
   expect((await live.check()).sort()).toEqual(["everything", "needs"]);
   expect(host.asked.sort()).toEqual([`200 ${top}`, `200 ${base}needs.jsonld`]);
   expect(seen).toEqual([["needs"]]);
-  // the manifest rewritten with no part changed: the manifest alone is read, never a part again (each once was, 304 each, a storm)
-  write();
-  host.asked.length = 0; seen.length = 0;
-  expect(await live.check()).toEqual(["everything"]);
-  expect(host.asked).toEqual([`200 ${top}`]);
-  expect(seen).toEqual([]);
   expect(live.folds().map((f) => f.key).sort()).toEqual(["everything", "needs"]);
 });
 

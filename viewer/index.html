@@ -51,11 +51,12 @@
 <!-- The notices zone (BRIEF addendum, Bobby: "we have a spot for notifactiuons even if there are none ... we avoid moving content
      bewteen semantic zones"): one landmark, always here, the same size whether it says nothing ("No notices") or something, so a
      notice never moves the fold. Every notice this page makes is said here and nowhere else. Three lines say what is so while it is
-     so: the kept copy's note (which the heading is described by), and why what waits could not be read (so nothing can be signed).
+     so: the kept copy's note (which the heading is described by), why what waits could not be read (so nothing can be signed), and that
+     the address named another page (an old Home Screen icon's ?data= or ?dev: it still opens Needs you, read live).
      #notice, the polite live region, says what was just done: a passkey
      ceremony's steps and result, a notification result. -->
-<aside id="notices" class="notices" aria-label="Notices"><p id="stale" class="stale"></p><p id="unread"></p><p id="notice" role="status">No notices</p></aside>
-<main><h1 tabindex="-1">Loading…</h1></main>
+<aside id="notices" class="notices" aria-label="Notices"><p id="stale" class="stale"></p><p id="unread"></p><p id="named"></p><p id="notice" role="status">No notices</p></aside>
+<main aria-busy="true"><h1 tabindex="-1">Loading…</h1></main>
 <!-- The rotor's drawer (r, rotor.js): the kinds as a listbox, Allie's. Fixed over the page, out of its flow, so opening it never moves
      the fold or the notices zone; what the rotor says is said in the notices zone (#notice), the page's one live region. -->
 <section id="rotor" class="rotor" aria-label="Kinds" hidden><ol id="rotor-kinds" role="listbox" aria-label="Kinds" tabindex="-1"></ol></section>
@@ -73,7 +74,7 @@
 import { core } from "./fold-core.js";
 import { KINDS, kindView, rotorKey, rotorStart } from "./rotor.js";
 import { liveLine, pushOnly, toDom } from "./fold-dom.js";
-import { HOME, at, beside, coalesce, docId, foldNodes, graft, haecceityOf, homeOf, href as link, liveFolds, liveNodes, manifestRoot, modeOf, onlyHome, open, pathOf, registerWebMcp, shows, since, stamp, viewOf } from "./view.js";
+import { HOME, at, beside, docId, foldNodes, graft, haecceityOf, homeOf, href as link, liveFolds, liveNodes, manifestRoot, modeOf, namedElsewhere, onlyHome, open, pending, pathOf, registerWebMcp, shows, since, stamp, viewOf } from "./view.js";
 import { ENDPOINTS, intentOk, notifyHere, notifyRefresh, readNeeds, sign } from "./sign.js";
 import { embed } from "./clax.js";
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -130,6 +131,7 @@ function stale() {
   p.textContent = kept ? since(kept, new Date(), zone) : "";
   if (kept) h?.setAttribute("aria-describedby", "stale"); else h?.removeAttribute("aria-describedby");
   const line = (id, t) => { const e = document.getElementById(id); if (e.textContent !== t) e.textContent = t; };
+  line("named", namedElsewhere(location.search) ? "This address named another page; Basis shows Needs you only." : "");
   line("unread", needsUrl && live?.error ? `What waits for your signature could not be read here, so nothing can be signed: ${live.error}` : "");
   say(said_);
 }
@@ -137,7 +139,7 @@ function stale() {
 let said_ = null;
 function say(m) {
   said_ = m || null;
-  const quiet = !kept && !document.getElementById("unread").textContent;
+  const quiet = !kept && !document.getElementById("unread").textContent && !document.getElementById("named").textContent;
   const n = document.getElementById("notice"), t = said_ ?? (quiet ? "No notices" : "");
   if (n.textContent !== t) n.textContent = t;
 }
@@ -178,6 +180,15 @@ function landHome() {
 }
 function render(focus) {
   if (!rot.kind) landHome();
+  // Still reading (the first read, or Needs you's part not yet landed): said as loading, never as "Nothing here" (Bobby's screen reader
+  // read the wrong page first, 2026-12-19). Drawn again when the reads finish.
+  if (!rot.kind && pending(nodes, pathOf(location.hash), settled)) {
+    const m = document.createElement("main"), h = document.createElement("h1");
+    m.setAttribute("aria-busy", "true"); h.tabIndex = -1; h.textContent = "Loading Needs you…"; m.append(h);
+    document.querySelector("main").replaceWith(m); document.title = "Loading Needs you – Basis";
+    if (focus) h.focus();
+    return;
+  }
   // In a kind (the rotor): its view of the fold you came from, drawn as any fold is. Else the fold the location names.
   // Each row carries its thing's haecceity (schema:about), from the document's source: what a Clax report is about.
   const v = rot.kind
@@ -230,11 +241,8 @@ function show(focus) {
   render(focus);
   say(told); told = null; // a move clears the last notice, unless the move is what a notice was for
 }
-// The document, folded here. A failed read keeps the folds already shown; with none yet, the root says why. One read at a time:
-// every change that comes in while one runs shares the one read after it (view.js coalesce), so a burst of changes is two reads,
-// never one each (a tab once made over 19,000 requests, page.json and needs.json again and again).
-const load = coalesce(readAll);
-async function readAll() {
+// The document, folded here. A failed read keeps the folds already shown; with none yet, the root says why.
+async function load() {
   try {
     // read beside the document, so it is folded with what waits now: never the producer's sign items (src/needs.rs overlay). Both
     // at once, so a host asleep costs the one wait, not two.
@@ -329,7 +337,13 @@ navigator.serviceWorker?.register("sw.js").catch(() => {});
 const { fold, ax, needs } = await core(await (await fetch("fold_core.wasm")).arrayBuffer());
 await folds?.check();
 // Folds by reference are not waited for: the page is drawn now, and each part lands in its own slot when it is read.
-refs?.check().then(() => refs.watch());
+// Until they have (or 20 s, a host that never answers), Needs you is said as loading, never as missing (pending).
+let settled = !refs;
+// (read once more first, so a part still landing is folded before anything is said missing)
+let settling = false;
+const settle = async () => { if (settled || settling) return; settling = true; if (shown) await load(); settled = true; if (shown) render(false); };
+refs?.check().finally(settle).then(() => refs.watch());
+setTimeout(settle, 20000);
 await load();
 // Allie's keys work on arrival: the first render focuses the title, so the page gets the arrow keys without a click first.
 show(true);

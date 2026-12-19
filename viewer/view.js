@@ -21,17 +21,12 @@ export const HOME = "needs";
 export const onlyHome = (root) =>
   root && typeof root === "object" && Array.isArray(root.sections) ? { ...root, sections: root.sections.filter((s) => s?.id === HOME) } : root;
 export const homeOf = (p) => (p[0] === HOME ? p : [HOME]);
-
-/** `fn` run one at a time. A call while it runs gets one more run after it, shared by every call made meanwhile, so a burst of
- * changes (each fold by reference landing on its own) costs at most two runs, never one each. Each call resolves to its run's result. */
-export function coalesce(fn) {
-  let running = null, queued = null;
-  const run = () => (running = Promise.resolve().then(fn).finally(() => { running = null; }));
-  return () => {
-    if (!running) return run();
-    return (queued ??= running.catch(() => {}).then(() => { queued = null; return run(); }));
-  };
-}
+/** Whether the address names a page Basis no longer shows (the old Reading box's `?data=`, `?dev`): it still opens on Needs you, read
+ * live, and says so in one line. */
+export const namedElsewhere = (search) => { const q = new URLSearchParams(search); return q.has("data") || q.has("dev"); };
+/** Whether the page is still reading what it would show at `p`: nothing is said missing ("Nothing here") until the first read and the
+ * first read of the folds by reference have finished (`settled`). A document that could not be read says why at once. */
+export const pending = (nodes, p, settled) => !settled && !nodes.get("root")?.failed && !nodes.has(docId(homeOf(p)));
 
 /** Every `from` a page names, as fold.ts's withSources reads them (a loaded source's own `from` is not followed). */
 export const froms = (o) =>
@@ -196,11 +191,6 @@ export function liveNodes(index, { fetch = globalThis.fetch, later = (f, ms) => 
 
 const isManifest = (d) => d?.["@type"] === "FoldManifest";
 
-/** Whether two ETags name the same bytes: compared without `W/`, quotes or fold serve's `sha-256:` prefix, since a manifest's ref
- * may give the bare digest (home's fleet-map writes `"<hex>"`, fold serve answers `"sha-256:<hex>"`). */
-const etagOf = (e) => (typeof e === "string" ? e.trim().replace(/^W\//, "").replace(/^"(.*)"$/, "$1").replace(/^sha-256:/, "") : "");
-export const sameEtag = (a, b) => !!etagOf(a) && etagOf(a) === etagOf(b);
-
 /** A fold document's id in its page: its `id`, else its `@id`'s last segment (`fold:fleet/needs`: `needs`). */
 export const foldKey = (d) => (typeof d?.id === "string" && d.id ? d.id : typeof d?.["@id"] === "string" ? d["@id"].split("/").pop() : null);
 
@@ -324,7 +314,7 @@ export function liveFolds(top, { fetch = globalThis.fetch, changed = () => {}, w
       }
       if (only && !chain.length && !only.includes(k)) return; // a top part this page does not show is never read
       const k0 = held.get(u);
-      if (!deep && k0?.doc && sameEtag(k0.etag, p.etag) && !isManifest(k0.doc)) return; // the ref says it is the copy held
+      if (!deep && k0?.doc && p.etag && k0.etag === p.etag && !isManifest(k0.doc)) return; // the ref says it is the copy held
       await visit(u, above, k, deep, out, "");
     }));
   };

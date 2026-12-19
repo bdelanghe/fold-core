@@ -104,11 +104,14 @@ let failed = 0;
 // Basis opens on Needs you and shows only it: the top, Needs you itself, and an old link to another fold all land on Needs you
 const runs: [number, number, string, string][] = [[390, 844], [1024, 1366]].flatMap(([w, h]) => ["root", "needs", "goals"].map((id): [number, number, string, string] => [w, h, id, "/fold/"]));
 runs.push([390, 844, "root", "/fold"]);
+// the old Home Screen icon's address (the Reading box's ?dev&data=): Needs you, read live, with one line saying the address named another page
+const OLD = "/fold/?dev&data=/fold-data/fleet/page", NAMED = "This address named another page; Basis shows Needs you only.";
+runs.push([390, 844, "root", OLD], [1024, 1366, "needs", OLD]);
 for (const [w, h, id, at0] of runs) {
   const url = `http://127.0.0.1:${server.port}${at0}${href(at(id), "folds")}`;
   const { ready, h1, objs, search, href: landed, push, zone, room, err } = await inChrome(w, h, url);
-  const ok = ready && h1.length === 1 && h1[0] === home.title && objs === home.kids.length && search === 0 && landed === "/fold/#/needs"
-    && push === "subscribe:Notify me on this device" && zone === "No notices" && room.length === 0;
+  const ok = ready && h1.length === 1 && h1[0] === home.title && objs === home.kids.length && search === 0 && landed === (at0 === OLD ? `${OLD}#/needs` : "/fold/#/needs")
+    && push === "subscribe:Notify me on this device" && zone === (at0 === OLD ? NAMED : "No notices") && room.length === 0;
   console.log(`${ok ? "ok  " : "FAIL"} ${w}x${h} ${at0} ${id}: heading ${JSON.stringify(h1)}, ${objs} rows, search landmarks ${search}, at ${landed}, notify ${JSON.stringify(push)}, notices ${JSON.stringify(zone)} room ${JSON.stringify(room)} (want ${JSON.stringify(home.title)}, ${home.kids.length}, /fold/#/needs)`);
   if (!ok) { failed++; console.log(err.slice(-2000)); }
 }
