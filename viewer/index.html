@@ -51,19 +51,14 @@
 <!-- The notices zone (BRIEF addendum, Bobby: "we have a spot for notifactiuons even if there are none ... we avoid moving content
      bewteen semantic zones"): one landmark, always here, the same size whether it says nothing ("No notices") or something, so a
      notice never moves the fold. Every notice this page makes is said here and nowhere else. Three lines say what is so while it is
-     so: the kept copy's note (which the heading is described by), why what waits could not be read (so nothing can be signed), and
-     why the document named in the address was not read. #notice, the polite live region, says what was just done: a passkey
+     so: the kept copy's note (which the heading is described by), and why what waits could not be read (so nothing can be signed).
+     #notice, the polite live region, says what was just done: a passkey
      ceremony's steps and result, a notification result. -->
-<aside id="notices" class="notices" aria-label="Notices"><p id="stale" class="stale"></p><p id="unread"></p><p id="not-read"></p><p id="notice" role="status">No notices</p></aside>
+<aside id="notices" class="notices" aria-label="Notices"><p id="stale" class="stale"></p><p id="unread"></p><p id="notice" role="status">No notices</p></aside>
 <main><h1 tabindex="-1">Loading…</h1></main>
 <!-- The rotor's drawer (r, rotor.js): the kinds as a listbox, Allie's. Fixed over the page, out of its flow, so opening it never moves
      the fold or the notices zone; what the rotor says is said in the notices zone (#notice), the page's one live region. -->
 <section id="rotor" class="rotor" aria-label="Kinds" hidden><ol id="rotor-kinds" role="listbox" aria-label="Kinds" tabindex="-1"></ol></section>
-<!-- The last region, after the fold (consultant's cold read, RECOMMEND-consultant-2026-11-01-fleet-page-cold-read.md point 6):
-     a way to open another document when this one fails. Where the data is from is said on every fold ("Data from …", src/ax.rs). -->
-<form class="reading" role="search" aria-label="Reading"><label for="reading">Reading</label>
-<input id="reading" name="data" type="search" spellcheck="false" autocomplete="off" aria-describedby="reading-note">
-<button type="submit">Open</button><span id="reading-note" class="note"></span></form>
 <script type="module">
 // A fold viewer that holds no data: it fetches one JSON document from the data origin (the fold-data meta), folds it here with the
 // core's WebAssembly module, and shows one fold at a time. The core gives each fold's accessibility tree (ax_json); fold-dom.js
@@ -77,27 +72,21 @@
 // h leaves it.
 import { core } from "./fold-core.js";
 import { KINDS, kindView, rotorKey, rotorStart } from "./rotor.js";
-import { toDom, liveLine } from "./fold-dom.js";
-import { at, beside, dataOf, docId, foldNodes, graft, haecceityOf, href as link, liveFolds, liveNodes, manifestRoot, modeOf, open, pathOf, registerWebMcp, shows, since, stamp, viewOf } from "./view.js";
+import { liveLine, pushOnly, toDom } from "./fold-dom.js";
+import { HOME, at, beside, coalesce, docId, foldNodes, graft, haecceityOf, homeOf, href as link, liveFolds, liveNodes, manifestRoot, modeOf, onlyHome, open, pathOf, registerWebMcp, shows, since, stamp, viewOf } from "./view.js";
 import { ENDPOINTS, intentOk, notifyHere, notifyRefresh, readNeeds, sign } from "./sign.js";
 import { embed } from "./clax.js";
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const meta = document.querySelector('meta[name="fold-data"]');
-// The document read, always said in the Reading box: the meta's, or one named in the address by an absolute path on this site
-// (?data=/fold-data/demo/page.json, as Open submits it). The box holds its path; the note says why it was not read, or that the address
-// named it. Its source is not said here: every fold says "Data from <source>, <when>" (src/ax.rs).
-const data = dataOf(location.search, location.href, { path: meta.content, source: meta.dataset.source });
-// The reading box (open another document on this site) is a developer's control: shown only with ?dev in the address.
-if (!new URLSearchParams(location.search).has("dev")) document.querySelector("form.reading").hidden = true;
-document.getElementById("reading").value = data.path;
-// why it was not read is a notice (the notices zone); the box's own note only says whose path it holds
-document.getElementById("reading-note").textContent = data.error || data.source ? "" : "Named in the address";
+// The document read: the meta's, and only it (Bobby 2026-12-19: no address names another document, so no ?data= and no Reading box).
+// Its source is not said here: every fold says "Data from <source>, <when>" (src/ax.rs).
+const data = { path: meta.content, url: new URL(meta.content, location.href).href, source: meta.dataset.source };
 let nodes = new Map(), said = "", node = null, cur = 0, cameFrom = null, last = [], kept = null, clax = null, claxAt = null;
-// Needs you, live: needs.json's URL for the document it is for (none for one named in the address), and its last answer.
+// Needs you, live: needs.json's URL for the document it is for, and its last answer.
 const needsMeta = document.querySelector('meta[name="fold-needs"]');
 const needsUrl = needsMeta?.content && data.source && data.source === needsMeta.dataset.source ? new URL(needsMeta.content, location.href).href : null;
 let live = null, told = null, keyAt = { key: "", t: 0 };
-// Live folds: the document's nodes (none for one named in the address). A node that changed re-folds the document with it, and the
+// Live folds: the document's nodes. A node that changed re-folds the document with it, and the
 // fold in view is drawn again only when it shows that node (view.js shows): every other change waits, unseen, until it is opened.
 const nodesMeta = document.querySelector('meta[name="fold-nodes"]');
 const nodesUrl = nodesMeta?.content && data.source && data.source === nodesMeta.dataset.source ? new URL(nodesMeta.content, location.href).href : null;
@@ -106,14 +95,13 @@ const folds = nodesUrl ? liveNodes(nodesUrl, { changed: async (ids) => {
   if (!shown) return; // the first read is folded by the first load
   if (await load() && ids.some((id) => shows(id, pathOf(location.hash)))) render(false);
 } }) : null;
-// Folds by reference (Addendum 2): the document's manifest (the meta's, for the document whose source it names), or the document
-// itself when it is one (`?data=…/everything.jsonld`). Each part read on its own lands in its own slot (view.js liveFolds, foldNodes);
-// the fold in view is drawn again only when it shows a part that changed.
+// Folds by reference (Addendum 2): the document's manifest (the meta's, for the document whose source it names). Only its Needs-you
+// part is read (Basis is Needs you alone); it lands in its own slot (view.js liveFolds, foldNodes), and the fold in view is drawn
+// again only when it shows it.
 const manifestMeta = document.querySelector('meta[name="fold-manifest"]');
-const dataIsManifest = !!data.url && /\.jsonld$/.test(new URL(data.url, location.href).pathname);
-const manifestUrl = dataIsManifest ? data.url : manifestMeta?.content && data.source && data.source === manifestMeta.dataset.source ? new URL(manifestMeta.content, location.href).href : null;
+const manifestUrl = manifestMeta?.content && data.source && data.source === manifestMeta.dataset.source ? new URL(manifestMeta.content, location.href).href : null;
 let placed = [], refsEarly = false;
-const refs = manifestUrl ? liveFolds(manifestUrl, { changed: async (keys) => {
+const refs = manifestUrl ? liveFolds(manifestUrl, { only: [HOME], changed: async (keys) => {
   if (!shown) { refsEarly = true; return; }
   if (await load() && placed.some((n) => keys.includes(n.id.split("/").pop()) && shows(n.id, pathOf(location.hash)))) render(false);
 } }) : null;
@@ -133,29 +121,23 @@ function checkedLine() {
   }
 }
 setInterval(() => { if (!document.hidden) checkedLine(); }, 15000);
-// Needs you's two notification acts (src/needs.rs PUSH_ACTS): show exactly one, the one that would change something on this device.
+// Needs you's two notification acts (src/needs.rs PUSH_ACTS): exactly one is shown, the one that would change something on this
+// device (fold-dom.js pushOnly).
 let pushOn = null;
 navigator.serviceWorker?.ready?.then((r) => r.pushManager?.getSubscription()).then((s) => { pushOn = !!s; if (shown) render(false); }).catch(() => { pushOn = false; });
-function pushOnly(main) {
-  for (const f of main.querySelectorAll("form[data-push]")) {
-    const keep = f.dataset.push === (pushOn === true ? "unsubscribe" : "subscribe");
-    if (!keep) f.closest("li")?.remove();
-  }
-}
 function stale() {
   const p = document.getElementById("stale"), h = document.querySelector("main h1");
   p.textContent = kept ? since(kept, new Date(), zone) : "";
   if (kept) h?.setAttribute("aria-describedby", "stale"); else h?.removeAttribute("aria-describedby");
   const line = (id, t) => { const e = document.getElementById(id); if (e.textContent !== t) e.textContent = t; };
   line("unread", needsUrl && live?.error ? `What waits for your signature could not be read here, so nothing can be signed: ${live.error}` : "");
-  line("not-read", data.error ? `Not read: ${data.error}` : "");
   say(said_);
 }
 // The one place a notice is said (the notices zone): `m`, or "No notices" when there is none and no kept-copy note either.
 let said_ = null;
 function say(m) {
   said_ = m || null;
-  const quiet = !kept && !document.getElementById("unread").textContent && !document.getElementById("not-read").textContent;
+  const quiet = !kept && !document.getElementById("unread").textContent;
   const n = document.getElementById("notice"), t = said_ ?? (quiet ? "No notices" : "");
   if (n.textContent !== t) n.textContent = t;
 }
@@ -188,7 +170,14 @@ function rotorDo(r) {
   else if ("leave" in fx) { cur = fx.leave?.cur ?? 0; render(true); }
   if (fx.say) say(fx.say);
 }
+// Basis is Needs you alone: it opens there, and a location outside it (the top, an old link) lands there, in place of it in history.
+// Not before Needs you is read: a document that could not be read says why at its root.
+function landHome() {
+  const p = pathOf(location.hash), home = homeOf(p);
+  if (docId(home) !== docId(p) && nodes.has(docId(home))) history.replaceState(null, "", href(home));
+}
 function render(focus) {
+  if (!rot.kind) landHome();
   // In a kind (the rotor): its view of the fold you came from, drawn as any fold is. Else the fold the location names.
   // Each row carries its thing's haecceity (schema:about), from the document's source: what a Clax report is about.
   const v = rot.kind
@@ -203,7 +192,7 @@ function render(focus) {
   // Every other fold is one mat; the subtree of the room's first mat (what needs you) keeps its "here" colour. The tree is untouched.
   else if (!rot.kind) { main.classList.add("mat-page"); if (v.path[0] && v.path[0] === nodes.get("root")?.kids?.[0]?.id) main.classList.add("here"); }
   document.body.classList.toggle("in-room", main.classList.contains("room") || main.classList.contains("mat-page"));
-  pushOnly(main);
+  pushOnly(main, pushOn);
   document.querySelector("main").replaceWith(main);
   // Clax says the fold in view: reopened with its haecceity and its rows' (clax.js embed), never left on the last fold.
   if (clax?.mounted && v.path.join("/") !== claxAt) { claxAt = v.path.join("/"); clax.reopen(); }
@@ -234,16 +223,19 @@ function move(i, focus = true) {
 }
 function show(focus) {
   if (rot.kind || rot.drawer) { rot = { ...rot, kind: "", from: null, drawer: false }; rotBox.hidden = true; } // a move to a fold leaves the kind
+  landHome();
   const p = pathOf(location.hash); cur = 0;
   cameFrom = last.length > p.length && p.every((x, i) => x === last[i]) ? last[p.length] : null;
   last = p;
   render(focus);
   say(told); told = null; // a move clears the last notice, unless the move is what a notice was for
 }
-// The document, folded here. A failed read keeps the folds already shown; with none yet, the root says why.
-async function load() {
+// The document, folded here. A failed read keeps the folds already shown; with none yet, the root says why. One read at a time:
+// every change that comes in while one runs shares the one read after it (view.js coalesce), so a burst of changes is two reads,
+// never one each (a tab once made over 19,000 requests, page.json and needs.json again and again).
+const load = coalesce(readAll);
+async function readAll() {
   try {
-    if (data.error) throw new Error(data.error);
     // read beside the document, so it is folded with what waits now: never the producer's sign items (src/needs.rs overlay). Both
     // at once, so a host asleep costs the one wait, not two.
     const reading = needsUrl ? readNeeds(needsUrl) : null;
@@ -252,7 +244,7 @@ async function load() {
     const withNeeds = reading ? async (root) => { live = await reading; return needs({ root, ...live, now: Date.now() }); } : (root) => root;
     // and each fold read by reference in its slot (a manifest read as the document is its placeholders first)
     const top = async (root) => {
-      const r = root?.["@type"] === "FoldManifest" ? manifestRoot(root) : root;
+      const r = onlyHome(root?.["@type"] === "FoldManifest" ? manifestRoot(root) : root);
       placed = refs ? foldNodes(r, refs.folds()) : [];
       return withNeeds(graft(graft(r, held), placed));
     };

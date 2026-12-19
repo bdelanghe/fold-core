@@ -6,8 +6,8 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { core } from "../js/fold-core.ts";
-import { toDom } from "./fold-dom.js";
-import { at, beside, dataOf, foldNodes, graft, haecceityOf, href, liveFolds, liveNodes, manifestRoot, open, pathOf, placeIn, revalidate, segmentOf, shows, since, stamp, underived, viewOf } from "./view.js";
+import { pushOnly, toDom } from "./fold-dom.js";
+import { at, beside, coalesce, foldNodes, graft, haecceityOf, homeOf, href, liveFolds, liveNodes, manifestRoot, onlyHome, open, pathOf, placeIn, revalidate, segmentOf, shows, since, stamp, underived, viewOf } from "./view.js";
 import { ENDPOINTS, dec, enc, notifyHere, notifyRefresh, readNeeds, sign } from "./sign.js";
 import { aboutOf, contextOf, embed, flagUnnamed, pinOf, reportToken } from "./clax.js";
 import { KINDS, kindItems, kindView, rotorKey, rotorStart } from "./rotor.js";
@@ -96,14 +96,37 @@ test("a location with no fold, and a document that cannot be read", async () => 
   await expect(open(fold, "https://data.test/fold-data/none/page.json", { fetch: origin("x", { root: {} }).fetch })).rejects.toThrow("404");
 });
 
-test("the document read: the meta's, or one named in the address by an absolute path on this origin, nothing else", () => {
-  const meta = { path: "/fold-data/fleet/page.json", source: "fleet-map" }, base = "https://phobos.test/fold/?x#/needs";
-  expect(dataOf("", base, meta)).toEqual({ path: meta.path, url: "https://phobos.test/fold-data/fleet/page.json", source: "fleet-map" });
-  // the Reading box submitted empty, or blank, reads the meta's
-  for (const q of ["?data=", "?data=+"]) expect(dataOf(q, base, meta).url).toBe("https://phobos.test/fold-data/fleet/page.json");
-  expect(dataOf("?data=/fold-data/demo/page.json", base, meta)).toEqual({ path: "/fold-data/demo/page.json", url: "https://phobos.test/fold-data/demo/page.json", source: null });
-  for (const away of ["https://evil.test/page.json", "//evil.test/page.json", "/\\evil.test/page.json", "http://phobos.test/fold-data/fleet/page.json", "../fold-data/demo/page.json", "page.json"])
-    expect(dataOf(`?data=${encodeURIComponent(away)}`, base, meta)).toEqual({ path: away, error: "only a path on this site, from /, is read" });
+test("Basis is Needs you alone: the meta's document and only it, no Reading box, every location landing on Needs you", () => {
+  const html = readFileSync(join(import.meta.dir, "index.html"), "utf8");
+  // no address names another document (Bobby 2026-12-19): the page never reads ?data= or ?dev, and has no Reading box
+  expect(html).not.toMatch(/URLSearchParams\(location\.search\)/);
+  expect(html).not.toContain('class="reading"');
+  expect(html).not.toContain("dataOf");
+  // only the Needs-you section is kept; a document with no sections is as it was
+  const root = { title: "Everything", sections: [{ id: "needs", title: "Needs you" }, { id: "goals", title: "Goals" }] };
+  expect(onlyHome(root)).toEqual({ title: "Everything", sections: [{ id: "needs", title: "Needs you" }] });
+  expect(root.sections.length).toBe(2);
+  expect(onlyHome({ title: "T" })).toEqual({ title: "T" });
+  // the top, and anywhere outside Needs you, lands on it; anywhere under it stays
+  expect(homeOf([])).toEqual(["needs"]);
+  expect(homeOf(["goals", "g1"])).toEqual(["needs"]);
+  expect(homeOf(["needs", "approvals"])).toEqual(["needs", "approvals"]);
+});
+
+test("coalesce: one run at a time, and every call made during it shares one more run after it", async () => {
+  let runs = 0, release = () => {};
+  const f = coalesce(async () => { runs++; await new Promise<void>((r) => { release = r; }); return runs; });
+  const a = f(), b = f(), c = f(), d = f();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(runs).toBe(1);
+  release();
+  expect(await a).toBe(1);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(runs).toBe(2); // b, c and d share the second run: four calls, two runs
+  release();
+  expect(await Promise.all([b, c, d])).toEqual([2, 2, 2]);
+  const e = f(); await new Promise((r) => setTimeout(r, 0)); release();
+  expect(await e).toBe(3);
 });
 
 // The haecceity a row carries in the viewer is the one its pre-rendered page gives it (src/id.rs, src/page.rs): a Clax report made
@@ -267,6 +290,39 @@ test("needs: the overlay through the module is the golden, and the viewer folds 
   expect(beside(nodes, ["needs"], 1)).toEqual(["agents"]);
   expect(beside(nodes, [], 1)).toBeNull();
   expect(beside(new Map([["root", { kids: [{ id: "a" }, { id: "top", href: "#/" }] }]]), ["a"], 1)).toBeNull();
+});
+
+// Just enough more DOM for pushOnly: each element knows its parent, finds the notification forms, and is removed from its parent alone.
+const withParents = (e: El, parent: El | null = null): El => {
+  e.parent = parent;
+  e.getAttribute = (k: string) => e.attrs[k] ?? null;
+  e.remove = () => { const p = e.parent as El; p.kids = p.kids.filter((k) => k !== e); };
+  e.querySelectorAll = (sel: string) => { expect(sel).toBe("form[data-push]"); return all(e).filter((x) => x !== e && x.tag === "form" && x.attrs["data-push"] != null); };
+  for (const k of e.kids) withParents(k, e);
+  return e;
+};
+
+test("notify: with push on, Needs you draws exactly one notification form, and the row the two shared stays", async () => {
+  const live = read(goldens, "needs", "overlay.json")[0].input, body = JSON.stringify(live.root);
+  const nodes = await open(fold, "https://data.test/page.json", { fetch: async () => new Response(body), opts: () => ({ localTimeZone: "UTC" }),
+    root: (root: unknown) => needs({ root: onlyHome(root), needs: { ...live.needs, push: true }, now: live.now }) });
+  const drawn = () => withParents(toDom(doc, viewOf(ax, nodes, href(["needs"], "folds"), "UTC").tree) as El);
+  const forms = (els: El[]) => els.filter((e) => e.tag === "form" && e.attrs["data-push"] != null).map((e) => e.attrs["aria-label"]);
+  const row = (els: El[]) => els.find((e) => e.tag === "li" && e.className === "prop act");
+  // the core draws both, side by side in the one row a fold's acts share (src/ax.rs)
+  const both = all(drawn());
+  expect(forms(both)).toEqual(["Notify me on this device", "Stop notifying this device"]);
+  expect(forms(row(both)!.kids)).toEqual(["Notify me on this device", "Stop notifying this device"]);
+  // the page keeps the one that changes something here; the row (and its status line) stays: removing the row once took both
+  for (const [on, want] of [[null, "Notify me on this device"], [false, "Notify me on this device"], [true, "Stop notifying this device"]] as const) {
+    const main = drawn();
+    pushOnly(main, on);
+    const els = all(main);
+    expect(forms(els)).toEqual([want]);
+    expect(row(els)?.kids.map((k) => k.tag)).toEqual(["form", "span"]);
+  }
+  // the other folds of the document are not read into Basis
+  expect([...nodes.keys()].some((k) => k === "agents" || k.startsWith("agents~"))).toBe(false);
 });
 
 /** chitin-approve, faked: one verdict's challenge for one intent and its assertion, recording every call in order. `verdict` is what the
@@ -664,6 +720,29 @@ test("folds by reference: each part read on its own, a ref's ETag spares a read,
   expect((await live.check()).sort()).toEqual(["everything", "inbox"]);
   expect(host.asked).toEqual([`200 ${top}`, `200 ${base}inbox.jsonld`]);
   expect(seen).toEqual([["inbox"]]);
+});
+
+test("folds by reference: a ref's bare digest names the copy held (fold serve answers sha-256:), and only the parts asked for are read", async () => {
+  const base = "https://phobos.test/fold-data/fleet/", host = foldHost(base), top = `${base}everything.jsonld`;
+  host.put("needs", { "@type": "Fold", title: "Needs you", source: "chitin pending --as bobby", updated: "2026-11-03T18:00:00Z", ok: true, madeBy: made("needs"), data: [{ id: "a", title: "Sign A" }] });
+  host.put("inbox", { "@type": "Fold", title: "Messages to you", source: "chitin inbox --as bobby", updated: "2026-11-03T18:00:00Z", ok: true, madeBy: made("inbox"), data: [{ id: "m1", title: "Hello" }] });
+  // as home's fleet-map writes its refs: the digest quoted, without fold serve's sha-256: prefix
+  const bare = (id: string) => { const r = host.ref(id); return { ...r, etag: r.etag!.replace('"sha-256:', '"') }; };
+  let n = 0;
+  const write = () => host.put("everything", { "@type": "FoldManifest", title: "Everything", n: n++, parts: [bare("needs"), bare("inbox")] });
+  write();
+  const seen: string[][] = [];
+  const live = liveFolds(top, { fetch: host.fetch, changed: (k) => seen.push(k), only: ["needs"] });
+  expect((await live.check()).sort()).toEqual(["everything", "needs"]);
+  expect(host.asked.sort()).toEqual([`200 ${top}`, `200 ${base}needs.jsonld`]);
+  expect(seen).toEqual([["needs"]]);
+  // the manifest rewritten with no part changed: the manifest alone is read, never a part again (each once was, 304 each, a storm)
+  write();
+  host.asked.length = 0; seen.length = 0;
+  expect(await live.check()).toEqual(["everything"]);
+  expect(host.asked).toEqual([`200 ${top}`]);
+  expect(seen).toEqual([]);
+  expect(live.folds().map((f) => f.key).sort()).toEqual(["everything", "needs"]);
 });
 
 test("folds by reference: placed where page.json has them, drawn with 'Made by', and a fold no query made is not drawn", async () => {
