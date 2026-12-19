@@ -15,6 +15,24 @@ export const modeOf = (hash, node) => (/^#slides/.test(hash) || (!hash && node?.
 export const href = (p, mode) => (mode === "slides" ? "#slides/" : "#/") + p.map(encodeURIComponent).join("/");
 export const at = (id) => (id === "root" ? [] : id.split("~"));
 
+/** Basis is Needs you alone (Bobby 2026-12-19: "there should just be one simple basis", "really just the needs me"): the document
+ * keeps only its section of this id (src/needs.rs SECTION), and a location outside it lands on it. */
+export const HOME = "needs";
+export const onlyHome = (root) =>
+  root && typeof root === "object" && Array.isArray(root.sections) ? { ...root, sections: root.sections.filter((s) => s?.id === HOME) } : root;
+export const homeOf = (p) => (p[0] === HOME ? p : [HOME]);
+
+/** `fn` run one at a time. A call while it runs gets one more run after it, shared by every call made meanwhile, so a burst of
+ * changes (each fold by reference landing on its own) costs at most two runs, never one each. Each call resolves to its run's result. */
+export function coalesce(fn) {
+  let running = null, queued = null;
+  const run = () => (running = Promise.resolve().then(fn).finally(() => { running = null; }));
+  return () => {
+    if (!running) return run();
+    return (queued ??= running.catch(() => {}).then(() => { queued = null; return run(); }));
+  };
+}
+
 /** Every `from` a page names, as fold.ts's withSources reads them (a loaded source's own `from` is not followed). */
 export const froms = (o) =>
   Array.isArray(o) ? o.flatMap(froms) : o && typeof o === "object" ? [...(typeof o.from === "string" && o.from.trim() ? [o.from] : []), ...Object.values(o).flatMap(froms)] : [];
@@ -178,6 +196,11 @@ export function liveNodes(index, { fetch = globalThis.fetch, later = (f, ms) => 
 
 const isManifest = (d) => d?.["@type"] === "FoldManifest";
 
+/** Whether two ETags name the same bytes: compared without `W/`, quotes or fold serve's `sha-256:` prefix, since a manifest's ref
+ * may give the bare digest (home's fleet-map writes `"<hex>"`, fold serve answers `"sha-256:<hex>"`). */
+const etagOf = (e) => (typeof e === "string" ? e.trim().replace(/^W\//, "").replace(/^"(.*)"$/, "$1").replace(/^sha-256:/, "") : "");
+export const sameEtag = (a, b) => !!etagOf(a) && etagOf(a) === etagOf(b);
+
 /** A fold document's id in its page: its `id`, else its `@id`'s last segment (`fold:fleet/needs`: `needs`). */
 export const foldKey = (d) => (typeof d?.id === "string" && d.id ? d.id : typeof d?.["@id"] === "string" ? d["@id"].split("/").pop() : null);
 
@@ -268,9 +291,10 @@ export function foldNodes(root, folds) {
  * nothing changed), then each part it lists whose ref ETag is not the one held (every part with `deep`, the page's focus), each on
  * its own: `changed(keys)` is called as each one lands with a change, never for a 304. A part that fails keeps its last good copy.
  * `watch()` holds a long poll on the top manifest (fold serve's `?wait=`, src/serve.rs `waited`) and checks as soon as it moves.
- * `folds()` is every fold held, `{key, chain, doc, error, cycle}`, for foldNodes.
+ * `folds()` is every fold held, `{key, chain, doc, error, cycle}`, for foldNodes. `only`, when given, is the keys of the top
+ * manifest's parts that are read at all (Basis reads Needs you alone); every other part is left unread.
  */
-export function liveFolds(top, { fetch = globalThis.fetch, changed = () => {}, wait = 25 } = {}) {
+export function liveFolds(top, { fetch = globalThis.fetch, changed = () => {}, wait = 25, only = null } = {}) {
   const held = new Map(); // url -> { key, chain: [@id of each manifest above], etag, doc, error, cycle }
   const read = async (url, chain, key, extra = "") => {
     const h = held.get(url) ?? { key, chain, etag: null, doc: null, error: null, cycle: null };
@@ -298,8 +322,9 @@ export function liveFolds(top, { fetch = globalThis.fetch, changed = () => {}, w
         if (!was?.cycle) { out.push(k); changed([k]); }
         return;
       }
+      if (only && !chain.length && !only.includes(k)) return; // a top part this page does not show is never read
       const k0 = held.get(u);
-      if (!deep && k0?.doc && p.etag && k0.etag === p.etag && !isManifest(k0.doc)) return; // the ref says it is the copy held
+      if (!deep && k0?.doc && sameEtag(k0.etag, p.etag) && !isManifest(k0.doc)) return; // the ref says it is the copy held
       await visit(u, above, k, deep, out, "");
     }));
   };
@@ -314,16 +339,6 @@ export function liveFolds(top, { fetch = globalThis.fetch, changed = () => {}, w
     }
   };
   return { check, watch, stop: () => { stopped = true; }, folds: () => [...held.values()] };
-}
-
-/** The document this viewer reads: the fold-data meta's (`{path, source}`), or one named in the address (`?data=<path>`, as the
- * Reading box submits it) by an absolute path on this origin. Anything else is refused, never fetched: `{path, error}`. */
-export function dataOf(search, base, meta) {
-  const named = new URLSearchParams(search).get("data")?.trim();
-  if (named == null || named === "") return { path: meta.path, url: new URL(meta.path, base).href, source: meta.source };
-  const u = new URL(named, base);
-  if (!/^\/(?![/\\])/.test(named) || u.origin !== new URL(base).origin) return { path: named, error: "only a path on this site, from /, is read" };
-  return { path: u.pathname + u.search, url: u.href, source: null };
 }
 
 /** The fold beside the one at `path` (`dir` 1 the next, -1 the previous), among its parent's child folds: `]]` and `[[`, vim's section
