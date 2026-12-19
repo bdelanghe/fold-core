@@ -411,13 +411,26 @@ fn a_notice_is_the_items_line_and_fold_and_the_acts_appear_only_when_sent() {
         r["sections"][0].get("acts").cloned()
     };
     assert_eq!(acts(false), None);
-    assert_eq!(
-        acts(true),
-        Some(json!([
-            { "cap": "push", "call": "subscribe", "label": "Notify me on this device", "args": {} },
-            { "cap": "push", "call": "unsubscribe", "label": "Stop notifying this device", "args": {} }
-        ]))
-    );
+    let both = json!([
+        { "cap": "push", "call": "subscribe", "label": "Notify me on this device", "args": {} },
+        { "cap": "push", "call": "unsubscribe", "label": "Stop notifying this device", "args": {} }
+    ]);
+    assert_eq!(acts(true), Some(both.clone()));
+    // the root has them too (the first screen), after the producer's own, and not without push
+    let top = |root: Value, push: bool| {
+        overlay(json!({ "root": root, "needs": { "as": "bobby", "waiting": pending(), "push": push }, "now": NOW_MS }))
+            .get("acts")
+            .cloned()
+    };
+    assert_eq!(top(page(), false), page().get("acts").cloned());
+    let mut own = page();
+    own["acts"] = json!([{ "label": "Mine", "href": "/x" }]);
+    let mut want = vec![json!({ "label": "Mine", "href": "/x" })];
+    want.extend(both.as_array().unwrap().iter().cloned());
+    assert_eq!(top(own, true), Some(Value::Array(want)));
+    let mut bare = page();
+    bare.as_object_mut().unwrap().remove("acts");
+    assert_eq!(top(bare, true), Some(both));
     let root = overlay(json!({ "root": page(), "needs": { "as": "bobby", "waiting": pending(), "push": true }, "now": NOW_MS }));
     let folds: Value = serde_json::from_str(&fold_core::wasm::fold_text(&json!({ "root": root, "opts": {} }).to_string())).unwrap();
     let node = folds.as_array().unwrap().iter().find(|p| p[0] == "needs").unwrap()[1].clone();
@@ -429,6 +442,15 @@ fn a_notice_is_the_items_line_and_fold_and_the_acts_appear_only_when_sent() {
     let html = html["html"].as_str().unwrap();
     assert!(html.contains(r#"aria-label="Notify me on this device" method="get" action="" data-push="subscribe">"#), "{html}");
     assert!(html.contains(r#"aria-label="Stop notifying this device" method="get" action="" data-push="unsubscribe">"#), "{html}");
+    // and on the first screen
+    let node = folds.as_array().unwrap().iter().find(|p| p[0] == "root").unwrap()[1].clone();
+    let tree: Value = serde_json::from_str(&fold_core::wasm::ax_text(
+        &json!({ "node": node, "path": [], "mode": "folds", "href": "viewer" }).to_string(),
+    ))
+    .unwrap();
+    let html: Value = serde_json::from_str(&fold_core::wasm::html_text(&tree.to_string())).unwrap();
+    let html = html["html"].as_str().unwrap();
+    assert!(html.contains(r#"aria-label="Notify me on this device" method="get" action="" data-push="subscribe">"#), "{html}");
 }
 
 #[test]
