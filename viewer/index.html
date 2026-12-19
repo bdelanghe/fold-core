@@ -81,6 +81,7 @@ import { toDom, liveLine } from "./fold-dom.js";
 import { at, beside, dataOf, docId, foldNodes, graft, haecceityOf, href as link, liveFolds, liveNodes, manifestRoot, modeOf, open, pathOf, registerWebMcp, shows, since, stamp, viewOf } from "./view.js";
 import { ENDPOINTS, intentOk, notifyHere, notifyRefresh, readNeeds, sign } from "./sign.js";
 import { embed } from "./clax.js";
+import { coalesce } from "./view.js";
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const meta = document.querySelector('meta[name="fold-data"]');
 // The document read, always said in the Reading box: the meta's, or one named in the address by an absolute path on this site
@@ -241,7 +242,10 @@ function show(focus) {
   say(told); told = null; // a move clears the last notice, unless the move is what a notice was for
 }
 // The document, folded here. A failed read keeps the folds already shown; with none yet, the root says why.
-async function load() {
+// One read at a time: every change that comes in while one runs shares the one read after it (view.js coalesce), so a burst of
+// changes is two reads, never one each (a tab once made over 19,000 requests, page.json and needs.json again and again).
+const load = coalesce(readAll);
+async function readAll() {
   try {
     if (data.error) throw new Error(data.error);
     // read beside the document, so it is folded with what waits now: never the producer's sign items (src/needs.rs overlay). Both
