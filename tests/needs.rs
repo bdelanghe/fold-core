@@ -104,6 +104,23 @@ fn the_overlay_puts_the_live_list_first_and_nothing_else() {
     bless_or_hold("overlay.json", &Value::Array(got));
 }
 
+/// `v` with each intent form's seal taken off, each checked first to be one (64 hex digits: needs.rs `seal_ok`, Consolidator ruling
+/// on fold-core#70 at 4019b92), as it differs on every run.
+fn unsealed(v: &Value) -> Value {
+    match v {
+        Value::Array(a) => Value::Array(a.iter().map(unsealed).collect()),
+        Value::Object(m) => {
+            let mut m = m.clone();
+            if m.get("intent").is_some() {
+                let seal = m.remove("seal").expect("an intent form carries its seal");
+                assert!(seal.as_str().is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())), "{seal}");
+            }
+            Value::Object(m.into_iter().map(|(k, x)| (k, unsealed(&x))).collect())
+        }
+        v => v.clone(),
+    }
+}
+
 /// The live document folded: Needs you › Approvals › the item, at the producer's id, with its two forms, each naming the intent.
 #[test]
 fn a_live_item_is_a_fold_with_two_passkey_verdicts() {
@@ -126,12 +143,12 @@ fn a_live_item_is_a_fold_with_two_passkey_verdicts() {
         .unwrap()
         .clone();
     assert_eq!(
-        row["children"],
+        unsealed(&row["children"]),
         json!([
             { "role": "form", "name": "Sign with passkey: To personal-assistant: “Route the plan to the hubs.”", "cls": "act", "method": "get", "action": "", "intent": ID, "call": "approve",
-              "says": "Route the plan to the hubs.", "children": [{ "role": "button", "name": "Sign with passkey: To personal-assistant: “Route the plan to the hubs.”", "cls": "act" }] },
+              "says": "Route the plan to the hubs.", "to": "personal-assistant", "children": [{ "role": "button", "name": "Sign with passkey: To personal-assistant: “Route the plan to the hubs.”", "cls": "act" }] },
             { "role": "form", "name": "Decline with passkey: To personal-assistant: “Route the plan to the hubs.”", "cls": "act", "method": "get", "action": "", "intent": ID, "call": "decline",
-              "says": "Route the plan to the hubs.", "children": [{ "role": "button", "name": "Decline with passkey: To personal-assistant: “Route the plan to the hubs.”", "cls": "act" }] },
+              "says": "Route the plan to the hubs.", "to": "personal-assistant", "children": [{ "role": "button", "name": "Decline with passkey: To personal-assistant: “Route the plan to the hubs.”", "cls": "act" }] },
             { "role": "status", "cls": "result", "id": "did" }
         ])
     );
@@ -163,7 +180,7 @@ fn an_approvals_row_carries_its_two_passkey_verdicts() {
     .unwrap();
     let rows = tree["children"].as_array().unwrap().iter().find(|c| c["role"] == "list").unwrap()["children"].as_array().unwrap().clone();
     let row = rows.iter().find(|r| r["cls"] == "obj" && r["children"][1]["href"] == "#/needs/approvals/needs-sign-0123456789ab").unwrap();
-    let forms: Vec<&Value> = row["children"].as_array().unwrap().iter().filter(|c| c["role"] == "form").collect();
+    let forms: Vec<Value> = row["children"].as_array().unwrap().iter().filter(|c| c["role"] == "form").map(unsealed).collect();
     let title = kid["title"].as_str().unwrap();
     // each names the whole decision where it is pressed: whom it goes to and the words it signs (Codex HOLD on #70 at ba714ab)
     let (sign, decline) =
@@ -171,10 +188,10 @@ fn an_approvals_row_carries_its_two_passkey_verdicts() {
     assert_eq!(
         forms,
         [
-            &json!({ "role": "form", "name": sign, "cls": "act", "method": "get", "action": "", "intent": ID,
-              "call": "approve", "says": "Route the plan to the hubs.", "children": [{ "role": "button", "name": sign, "cls": "act" }] }),
-            &json!({ "role": "form", "name": decline, "cls": "act", "method": "get", "action": "", "intent": ID,
-              "call": "decline", "says": "Route the plan to the hubs.", "children": [{ "role": "button", "name": decline, "cls": "act" }] }),
+            json!({ "role": "form", "name": sign, "cls": "act", "method": "get", "action": "", "intent": ID,
+              "call": "approve", "says": "Route the plan to the hubs.", "to": "personal-assistant", "children": [{ "role": "button", "name": sign, "cls": "act" }] }),
+            json!({ "role": "form", "name": decline, "cls": "act", "method": "get", "action": "", "intent": ID,
+              "call": "decline", "says": "Route the plan to the hubs.", "to": "personal-assistant", "children": [{ "role": "button", "name": decline, "cls": "act" }] }),
         ]
     );
     // a row that is no intent's (the producer's ask) has no form; its acts stay in its own fold

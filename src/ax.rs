@@ -142,7 +142,8 @@ pub fn acts_of(node: &Value) -> Vec<(String, Value)> {
         .flatten()
         .chain(concat(get(node, "acts")).into_iter().filter(|a| truthy(Some(a))))
         // a verdict on an intent without visible words to sign is no act (Codex HOLD on fold-core#70 at 596fce0: "Generic item
-        // folds can retain passkey controls without decision text"): in no fold, row or page (needs.rs `signs`)
+        // folds can retain passkey controls without decision text"): in no fold, row or page (needs.rs `signs`); nor one without
+        // this instance's seal, which only the live call puts on (Consolidator ruling on fold-core#70 at 4019b92: the seal)
         .filter(|a| crate::needs::intent_of(a).is_none() || crate::needs::signs(a))
         .collect();
     let own = |a: &Value| present(get(a, "id")).map_or_else(|| js::string(get(a, "call")), |v| js::string(Some(v))).trim().to_string();
@@ -223,6 +224,10 @@ fn act_form(node: &Value, act: &Value, path: &[String], key: &str, one: bool) ->
         // the words this verdict signs, as shown (needs.rs `item`: the intent record's), which the viewer checks against the live
         // record when it is pressed (index.html), so a control never signs other words than it shows
         ("says", intent.as_ref().and_then(|_| get(act, "says")).filter(|v| v.is_string()).cloned()),
+        // whom it goes to and its seal, for html.rs to check the form again and then leave out (Consolidator ruling on fold-core#70
+        // at 4019b92: the seal): no HTML, DOM or spoken text carries either, and a tree handed in without the seal draws no verdict
+        ("to", bound.as_ref().and_then(|_| get(act, "to")).filter(|v| v.is_string()).cloned()),
+        ("seal", bound.as_ref().and_then(|_| get(act, "seal")).filter(|v| v.is_string()).cloned()),
         ("push", push.map(Into::into)),
         ("fields", (!fields.is_empty()).then(|| fields.into())),
         ("children", Some(kids.into())),

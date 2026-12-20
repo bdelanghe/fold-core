@@ -79,10 +79,22 @@ export function rotorOver(call: (input: unknown) => any): Rotor {
 
 export async function core(wasm: BufferSource): Promise<{ fold: (input: FoldInput) => Folds; walk: (input: WalkInput) => WalkOutput; ax: (input: AxInput) => Ax; html: (tree: Ax) => string; site: (input: SiteInput) => Page[]; needs: (input: NeedsInput) => unknown; rotor: Rotor }> {
   type Call = (p: number, n: number) => bigint;
-  let x: { memory: WebAssembly.Memory; alloc(n: number): number; dealloc(p: number, n: number): void; fold_json: Call; walk_json: Call; ax_json: Call; html_json: Call; site_json: Call; needs_json: Call; rotor_json: Call };
+  let x: { memory: WebAssembly.Memory; alloc(n: number): number; dealloc(p: number, n: number): void; seal_key(p: number, n: number): number; fold_json: Call; walk_json: Call; ax_json: Call; html_json: Call; site_json: Call; needs_json: Call; rotor_json: Call };
   const tz_offset = (p: number, n: number, ms: number) => offset(new TextDecoder().decode(new Uint8Array(x.memory.buffer, p, n)), ms) ?? -2147483648;
   const { instance } = await WebAssembly.instantiate(wasm, { fold_core: { tz_offset } });
   x = instance.exports as unknown as typeof x;
+  // this instance's seal key (src/needs.rs `signs`; Consolidator ruling on fold-core#70 at 4019b92: the seal): 32 random bytes, given
+  // once, kept by nobody here. Without it the module draws no verdict on an intent.
+  {
+    const key = crypto.getRandomValues(new Uint8Array(32));
+    const p = x.alloc(32);
+    new Uint8Array(x.memory.buffer, p, 32).set(key);
+    const took = x.seal_key(p, 32);
+    new Uint8Array(x.memory.buffer, p, 32).fill(0);
+    x.dealloc(p, 32);
+    key.fill(0);
+    if (took !== 1) throw new Error("fold-core: the module refused its seal key");
+  }
   const call = (f: Call, input: unknown) => {
     const bytes = new TextEncoder().encode(JSON.stringify(input));
     const p = x.alloc(bytes.length);

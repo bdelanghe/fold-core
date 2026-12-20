@@ -14,7 +14,7 @@ import { KINDS, kindItems, kindView, rotorKey, rotorStart } from "./rotor.js";
 
 const goldens = join(import.meta.dir, "..", "goldens");
 const wasm = process.env.FOLD_CORE_WASM ?? join(import.meta.dir, "..", "target", "wasm32-unknown-unknown", "release", "fold_core.wasm");
-const { fold, walk, ax, needs } = await core(readFileSync(wasm));
+const { fold, walk, ax, needs, html: axHtml } = await core(readFileSync(wasm));
 const read = (...p: string[]) => JSON.parse(readFileSync(join(...p), "utf8"));
 const cases = readdirSync(goldens).filter((f) => f.endsWith(".input.json")).map((f) => f.replace(/\.input\.json$/, "")).sort();
 
@@ -296,6 +296,42 @@ function gateway(intent: { id: string; to: string; text: string }, { challenge =
   } };
   return { calls, fetch: fetch as unknown as typeof globalThis.fetch, credentials, wait: async () => {} };
 }
+
+// The seal (src/needs.rs `signs`; Consolidator ruling on fold-core#70 at 4019b92): the module draws a verdict only when this instance's
+// live call sealed it. The live fold's two forms carry their seal in the module's tree, and neither the DOM toDom makes nor the module's
+// HTML holds it; the same node with its seal taken off or forged draws no form, and nor does another instance of the module (its own
+// key, which core() gives it at load) draw this one's.
+test("seal: only this instance's live call draws a verdict, and no seal reaches the DOM or the HTML", async () => {
+  const live = read(goldens, "needs", "overlay.json")[0].input, body = JSON.stringify(live.root);
+  const nodes = await open(fold, "https://data.test/page.json", { fetch: async () => new Response(body), opts: () => ({ localTimeZone: "UTC" }),
+    overlay: async () => ({ needs: live.needs, now: live.now }) });
+  const at = ["needs", "approvals", "needs-sign-0123456789ab"];
+  const node = nodes.get(at.join("~")) as any;
+  const tree = (n: unknown, x = ax) => x({ node: n, path: at, mode: "folds", href: "viewer", localTimeZone: "UTC" });
+  const sealed = (t: any): any[] => [...(t.role === "form" && t.intent ? [t] : []), ...(t.children ?? []).flatMap(sealed)];
+  const t = tree(node), forms = sealed(t);
+  expect(forms.map((f) => f.call)).toEqual(["approve", "decline"]);
+  const seals = forms.map((f) => f.seal);
+  for (const s of seals) expect(s).toMatch(/^[0-9a-f]{64}$/);
+  const els = all(toDom(doc, t) as El);
+  for (const e of els) for (const [k, v] of Object.entries(e.attrs)) {
+    expect(k).not.toMatch(/seal|^to$|data-to/);
+    for (const s of seals) expect(String(v)).not.toContain(s);
+  }
+  const page = axHtml(t);
+  expect(page.match(/data-intent=/g)?.length).toBe(2);
+  for (const s of seals) expect(page).not.toContain(s);
+  // the seal taken off, or forged: no verdict, in the tree or its HTML
+  const strip = (v: any, f: (a: any) => void): any => JSON.parse(JSON.stringify(v), (k, x) => (x && typeof x === "object" && typeof x.seal === "string" ? (f(x), x) : x));
+  for (const change of [(a: any) => { delete a.seal; }, (a: any) => { a.seal = "0".repeat(64); }]) {
+    expect(sealed(tree(strip(node, change)))).toEqual([]);
+    expect(axHtml(strip(t, change))).not.toContain("data-intent");
+  }
+  // another instance of the module has its own key: this instance's sealed node draws nothing there
+  const other = await core(readFileSync(wasm));
+  expect(sealed(tree(node, other.ax))).toEqual([]);
+  expect(other.html(t)).not.toContain("data-intent");
+});
 
 // Codex HOLD on fold-core#70 at 596fce0: a pressed control signs only the live record's words, and only the words it shows; words
 // made of invisible characters are no words (src/needs.rs `visible`, the same test).

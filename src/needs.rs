@@ -221,11 +221,108 @@ pub fn intent_of(act: &Value) -> Option<(String, &'static str)> {
 }
 
 /// Whether `act` is a verdict on an intent that may be shown: one [`intent_of`] names, carrying visible words (`says`, set by
-/// [`item`] from the intent's record) and a seat as its recipient. Every control on an intent is one of these (ax.rs, lib.rs). A
-/// document's own never reaches them: `fold` strips every verdict a document or its source files carry ([`unsigned`]), and only
-/// [`fold_live`] adds the live list's, in the one call that folds them; nothing is kept between calls.
+/// [`item`] from the intent's record) and a seat as its recipient, and sealed by this instance ([`seal_ok`]). Every control on an
+/// intent is one of these (ax.rs, lib.rs). A document's own never reaches them: `fold` strips every verdict a document or its
+/// source files carry ([`unsigned`]), and only [`fold_live`] adds the live list's, sealed, in the one call that folds them. Any
+/// entry that takes hand-built nodes or trees (wasm `ax_json`, `html_json`, `walk_json`, the C ABI; `ax::ax_of`, `ax::acts_of`,
+/// `html::html`, `page::page`, `page::acts`) draws none of theirs: a verdict without this instance's seal is no act (Consolidator
+/// ruling on fold-core#70 at 4019b92: the seal).
 pub fn signs(act: &Value) -> bool {
-    control_name(act).is_some()
+    control_name(act).is_some() && seal_ok(act)
+}
+
+// The seal (Consolidator ruling on fold-core#70 at 4019b92): HMAC-SHA256 (act.rs `hmac`) under a key this instance alone holds,
+// over what a verdict's control shows and signs: its intent, its verdict, whom it goes to and its words. Only [`fold_live`] puts
+// one on a verdict, so only the live list's are drawn, by every entry, whatever hand-built nodes or trees reach it. The key is
+// random per instance: the WebAssembly host gives it at load (js/fold-core.ts `core`, wasm `seal_key`), a native build reads it
+// from the OS once. It is never derived from a document, written to disk or put in any output, and it is the only state kept
+// between calls. With no key (a module the host gave none) nothing is sealed and no verdict is drawn: closed.
+static KEY: std::sync::OnceLock<Option<[u8; 32]>> = std::sync::OnceLock::new();
+
+/// This instance's seal key: 32 bytes from the OS's random source, read once (none if it cannot be read: no verdict is drawn).
+#[cfg(not(target_arch = "wasm32"))]
+fn key() -> Option<&'static [u8; 32]> {
+    KEY.get_or_init(|| {
+        use std::io::Read;
+        let mut k = [0u8; 32];
+        std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut k)).ok().map(|_| k)
+    })
+    .as_ref()
+}
+
+/// This instance's seal key, as its host gave it ([`set_key`]); none until then.
+#[cfg(target_arch = "wasm32")]
+fn key() -> Option<&'static [u8; 32]> {
+    KEY.get().and_then(Option::as_ref)
+}
+
+/// The WebAssembly host's key for this instance (wasm `seal_key`): exactly 32 random bytes, taken once; false for any other
+/// length or a second call, which changes nothing. Native builds have no such door: their key is the OS's.
+#[cfg(target_arch = "wasm32")]
+pub fn set_key(k: &[u8]) -> bool {
+    <[u8; 32]>::try_from(k).is_ok_and(|k| KEY.set(Some(k)).is_ok())
+}
+
+/// The seal over one verdict's fields, as hex: HMAC-SHA256 of each field length-prefixed (4 bytes, big-endian) after a tag, so
+/// no two field lists encode alike. None with no key.
+fn seal_over(id: &str, verdict: &str, to: &str, says: &str) -> Option<String> {
+    let k = key()?;
+    let mut msg = b"fold-core seal v1".to_vec();
+    for f in [id, verdict, to, says] {
+        msg.extend_from_slice(&(f.len() as u32).to_be_bytes());
+        msg.extend_from_slice(f.as_bytes());
+    }
+    Some(crate::act::hex(&crate::act::hmac(k, &msg)))
+}
+
+/// The seal `act` should carry: over its intent and verdict ([`intent_of`]), its `to` and its `says`. None for no verdict on an
+/// intent, or with no key.
+fn seal_of(act: &Value) -> Option<String> {
+    let (id, verdict) = intent_of(act)?;
+    seal_over(&id, verdict, text(act, "to")?, text(act, "says")?)
+}
+
+/// Whether `seal` is this instance's over these fields, compared in constant time (as act.rs's token MAC is).
+pub(crate) fn sealed(id: &str, verdict: &str, to: &str, says: &str, seal: &str) -> bool {
+    seal_over(id, verdict, to, says)
+        .is_some_and(|want| want.len() == seal.len() && want.bytes().zip(seal.bytes()).fold(0u8, |d, (a, b)| d | (a ^ b)) == 0)
+}
+
+/// Whether verdict `act` carries this instance's seal over its own intent, verdict, `to` and `says`: a seal missing, forged, or
+/// copied from another verdict is none.
+pub fn seal_ok(act: &Value) -> bool {
+    let Some((id, verdict)) = intent_of(act) else { return false };
+    match (text(act, "to"), text(act, "says"), text(act, "seal")) {
+        (Some(to), Some(says), Some(seal)) => sealed(&id, verdict, to, says, seal),
+        _ => false,
+    }
+}
+
+/// `v` with every verdict on an intent that has a control ([`control_name`]) sealed by this instance, at any depth. Only
+/// [`fold_live`] calls it, on the root [`overlay_case`] made, whose verdicts are the live list's alone (`overlay_with` strips the
+/// rest first). With no key nothing is sealed.
+fn seal(v: &mut Value) {
+    match v {
+        Value::Array(a) => a.iter_mut().for_each(seal),
+        Value::Object(m) => {
+            for (k, x) in m.iter_mut() {
+                if k == "act" || k == "acts" {
+                    let acts: Vec<&mut Value> = match x {
+                        Value::Array(a) => a.iter_mut().collect(),
+                        x => vec![x],
+                    };
+                    for a in acts.into_iter().filter(|a| control_name(a).is_some()) {
+                        if let (Some(s), Value::Object(o)) = (seal_of(a), &mut *a) {
+                            o.insert("seal".into(), s.into());
+                        }
+                    }
+                } else {
+                    seal(x);
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 /// The one name a control for verdict `act` on an intent has, wherever it is drawn (src/ax.rs act_form, a row's or a fold's):
@@ -324,11 +421,17 @@ pub fn overlay_case(case: &Value) -> Result<Value, String> {
 /// files already read in, lib.rs `with_sources`, which strips what they carry) with every verdict it holds stripped, Needs you
 /// overlaid from `live` (`{needs?, error?, live?, now}`, as [`overlay_case`] takes it), and folded. Nothing is kept for a later call:
 /// a raw `fold` after this one draws none. Any error draws nothing at all: there is no fold to draw from.
+///
+/// Its verdicts are sealed here, after the overlay and before the fold (Consolidator ruling on fold-core#70 at 4019b92: the seal),
+/// so this call's folds are the only ones whose verdicts any entry draws; [`overlay_case`] (wasm `needs_json`, read and goldened as
+/// goldens/needs/overlay.json) stays unsealed, and the same for every run.
 pub fn fold_live(root: &Value, live: &Value, opts: &crate::FoldOpts) -> Result<Vec<(String, crate::Node)>, String> {
     let Some(live) = live.as_object() else { return Err("overlay: an object {needs?, error?, live?, now} is needed".into()) };
     let mut case = live.clone();
     case.insert("root".into(), root.clone());
-    Ok(crate::fold_drawn(&overlay_case(&Value::Object(case))?, opts))
+    let mut root = overlay_case(&Value::Object(case))?;
+    seal(&mut root);
+    Ok(crate::fold_drawn(&root, opts))
 }
 
 /// `needs.json`'s answer: `{as, waiting, push}`, `push` whether this server sends notifications (its subscribe routes are on).
@@ -367,4 +470,38 @@ pub fn notice(w: &Value, host: &str, mount: &str) -> Option<(String, String, Str
 pub fn read_answer(v: &Value) -> Option<Vec<Value>> {
     let title = text(v, "as")?;
     Some(waiting(v.get("waiting")?, title))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+
+    /// `ax::ax_of` itself (wasm `ax_text` is its whole body; tests/seal.rs covers that and every other entry): a hand-built node
+    /// whose verdicts carry no seal or a forged one draws no intent form, and the live call's own does (Consolidator ruling on
+    /// fold-core#70 at 4019b92: the seal).
+    #[test]
+    fn ax_of_draws_only_sealed_verdicts() {
+        let (c, a) = super::endpoints("0123456789ab", "approve").unwrap();
+        let act = |seal: Option<String>| {
+            let mut v = json!({ "cap": "webauthn", "call": "approve", "label": "x", "says": "Go.", "to": "seat-a",
+                                "args": { "challenge": c, "assertion": a } });
+            if let Some(s) = seal {
+                v["seal"] = s.into();
+            }
+            v
+        };
+        let drawn = |act: Value| {
+            let n = json!({ "title": "t", "trail": ["Everything"], "kids": [], "act": act });
+            let href = crate::ax::link("viewer").unwrap();
+            let t = crate::ax::ax_of(Some(&n), &["t".into()], &href, "folds", &crate::js::Clock::new(None, Some("UTC")));
+            t.to_string().contains("\"intent\":\"0123456789ab\"")
+        };
+        let mut root = json!({ "act": act(None) });
+        super::seal(&mut root);
+        let sealed = root["act"]["seal"].as_str().unwrap().to_string();
+        assert!(!drawn(act(None)));
+        assert!(!drawn(act(Some("0".repeat(64)))));
+        assert!(!drawn(act(Some(sealed[1..].to_string()))));
+        assert!(drawn(act(Some(sealed))));
+    }
 }

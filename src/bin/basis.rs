@@ -48,6 +48,26 @@ fn takes(cmd: &str) -> &'static [&'static str] {
     }
 }
 
+/// An ax tree as printed: without any verdict's seal, which is this process's alone and never output (Consolidator ruling on
+/// fold-core#70 at 4019b92: the seal).
+fn unsealed(mut v: Value) -> Value {
+    match &mut v {
+        Value::Object(m) => {
+            m.shift_remove("seal");
+            for x in m.values_mut() {
+                *x = unsealed(std::mem::take(x));
+            }
+        }
+        Value::Array(a) => {
+            for x in a.iter_mut() {
+                *x = unsealed(std::mem::take(x));
+            }
+        }
+        _ => {}
+    }
+    v
+}
+
 fn die(why: &str, code: i32) -> ! {
     eprintln!("{why}");
     exit(code)
@@ -130,7 +150,7 @@ fn read(cmd: &str, opt: &HashMap<&str, String>, json: bool, mut paths: Vec<Strin
     let mut out = vec![];
     for p in &paths {
         let path = d.resolve(p).unwrap_or_else(|e| die(&format!("basis {cmd}: {e}"), 1));
-        out.push(if json { serde_json::to_string_pretty(&d.ax(&path)).unwrap_or_default() + "\n" } else { d.text(&path) });
+        out.push(if json { serde_json::to_string_pretty(&unsealed(d.ax(&path))).unwrap_or_default() + "\n" } else { d.text(&path) });
     }
     print!("{}", out.join("\n"));
 }

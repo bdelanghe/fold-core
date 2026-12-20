@@ -17,6 +17,9 @@
 //!                               -> state, `key` (tree, state, key, opts) -> {state, effects, handled}, `kinds` (tree, state, opts)
 //!                               -> [{kind, has}], `row` (tree, state) -> the cursor row or null
 //!   dealloc(ptr, len)           frees either buffer
+//!   seal_key(ptr, len) -> u32   this instance's seal key (src/needs.rs `set_key`): 32 random bytes the host makes at load, taken
+//!                               once (1), else refused (0). Until it is given no verdict is drawn by any entry (Consolidator
+//!                               ruling on fold-core#70 at 4019b92: the seal). The host frees the buffer; the key is never output.
 //!
 //! The exports are built for wasm32 only (a native build links src/native.rs's instead); the `*_text` entries are for both.
 //!
@@ -45,6 +48,14 @@ pub extern "C" fn alloc(len: usize) -> *mut u8 {
 #[no_mangle]
 pub unsafe extern "C" fn dealloc(ptr: *mut u8, len: usize) {
     drop(Vec::from_raw_parts(ptr, 0, len.max(1)));
+}
+
+/// # Safety
+/// `ptr` and `len` are bytes the host wrote into a buffer from `alloc(len)`; the host frees it.
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
+pub unsafe extern "C" fn seal_key(ptr: *const u8, len: usize) -> u32 {
+    crate::needs::set_key(std::slice::from_raw_parts(ptr, len)) as u32
 }
 
 fn json_call(input: &str, f: impl FnOnce(Value) -> Result<String, String>) -> String {

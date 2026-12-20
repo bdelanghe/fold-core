@@ -51,7 +51,9 @@ export function toDom(doc, ax, ids = { n: 0 }, row = null) {
   // An act (src/ax.rs act_form): named, so it is a form landmark; its cap, call and args ride as hidden fields, ahead of its button.
   if (ax.role === "form") {
     e.setAttribute("aria-label", ax.name); e.setAttribute("method", String(ax.method)); e.setAttribute("action", String(ax.action));
-    // An act on an intent (the passkey, the decline): its id and call, for the script that takes it in the page (sign.js).
+    // An act on an intent (the passkey, the decline): its id and call, for the script that takes it in the page (sign.js). Its `to`
+    // and `seal` (src/ax.rs act_form) are the core's alone, never written to the DOM (Consolidator ruling on fold-core#70 at
+    // 4019b92: the seal); only the attributes set here are.
     if (typeof ax.intent === "string" && typeof ax.call === "string") { e.setAttribute("data-intent", ax.intent); e.setAttribute("data-call", ax.call); if (typeof ax.says === "string") e.setAttribute("data-says", ax.says); }
     // A notification act (subscribe this device, or stop): its call, for the script that asks the browser (index.html).
     if (typeof ax.push === "string") e.setAttribute("data-push", ax.push);
