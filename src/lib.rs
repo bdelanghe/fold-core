@@ -72,10 +72,22 @@ pub struct Kid {
     pub acts: Option<Vec<Value>>,
 }
 
-/// The intent verdicts among a source item's `act` and `acts`, for its row ([`Kid::acts`]); None when it has none.
+/// The intent verdicts among a source item's `act` and `acts`, for its row ([`Kid::acts`]), each with the item's text as its `says`:
+/// the words the verdict signs, which its row's button names (Codex HOLD on fold-core#70 at ba714ab: a sign control is never shown
+/// without the decision text it signs). None when it has none, or when the item has no text: then the verdicts stay in its fold.
 fn intent_acts(k: &Value) -> Option<Vec<Value>> {
+    let says = get(k, "text").and_then(Value::as_str).filter(|t| !t.trim().is_empty())?;
     let all = get(k, "act").into_iter().chain(get(k, "acts").and_then(Value::as_array).into_iter().flatten());
-    let signs: Vec<Value> = all.filter(|a| needs::intent_of(a).is_some()).cloned().collect();
+    let signs: Vec<Value> = all
+        .filter(|a| needs::intent_of(a).is_some())
+        .map(|a| {
+            let mut a = a.clone();
+            if let Some(m) = a.as_object_mut() {
+                m.insert("says".into(), says.into());
+            }
+            a
+        })
+        .collect();
     (!signs.is_empty()).then_some(signs)
 }
 

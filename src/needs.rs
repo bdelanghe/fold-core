@@ -106,7 +106,15 @@ pub fn item(w: &Value, now_ms: i64) -> Value {
     m.insert("text".into(), text(w, "text").unwrap_or("").into());
     m.insert("quoted".into(), true.into());
     m.insert("why".into(), format!("Waits for your signature. Queued by {by}; intent {id}{hash}.").into());
-    m.insert("action".into(), "Approve or decline it with your passkey.".into());
+    // a verdict is never offered on no words (Codex HOLD on fold-core#70 at ba714ab: a sign control is never shown without the
+    // decision text it signs): an intent with a blank text is listed, says why, and carries no passkey act
+    let says = text(w, "text").is_some_and(|t| !t.trim().is_empty());
+    let action = if says {
+        "Approve or decline it with your passkey."
+    } else {
+        "It has no text to sign: ask the seat that queued it to queue it again."
+    };
+    m.insert("action".into(), action.into());
     // when it was queued: chitin's own time, so the item reads the same on every read; else its age at `now_ms`, as sign.ts
     let queued =
         text(w, "created_at").and_then(|c| chrono::DateTime::parse_from_rfc3339(c).ok()).and_then(|t| iso_ms(t.timestamp_millis()));
@@ -117,8 +125,10 @@ pub fn item(w: &Value, now_ms: i64) -> Value {
         let (c, a) = endpoints(id, verdict).unwrap_or_default();
         json!({ "cap": "webauthn", "call": verdict, "label": label, "args": { "challenge": c, "assertion": a } })
     };
-    m.insert("act".into(), act(VERDICTS[0]));
-    m.insert("acts".into(), json!([act(VERDICTS[1])]));
+    if says {
+        m.insert("act".into(), act(VERDICTS[0]));
+        m.insert("acts".into(), json!([act(VERDICTS[1])]));
+    }
     Value::Object(m)
 }
 

@@ -171,13 +171,16 @@ fn an_approvals_row_carries_its_two_passkey_verdicts() {
     let row = rows.iter().find(|r| r["cls"] == "obj" && r["children"][1]["href"] == "#/needs/approvals/needs-sign-0123456789ab").unwrap();
     let forms: Vec<&Value> = row["children"].as_array().unwrap().iter().filter(|c| c["role"] == "form").collect();
     let title = kid["title"].as_str().unwrap();
+    // each names the whole decision where it is pressed: whom it goes to and the words it signs (Codex HOLD on #70 at ba714ab)
+    let (sign, decline) =
+        (format!("Sign with passkey: {title}: “Route the plan to the hubs.”"), format!("Decline with passkey: {title}: “Route the plan to the hubs.”"));
     assert_eq!(
         forms,
         [
-            &json!({ "role": "form", "name": format!("Sign with passkey: {title}"), "cls": "act", "method": "get", "action": "", "intent": ID,
-              "call": "approve", "children": [{ "role": "button", "name": format!("Sign with passkey: {title}"), "cls": "act" }] }),
-            &json!({ "role": "form", "name": format!("Decline with passkey: {title}"), "cls": "act", "method": "get", "action": "", "intent": ID,
-              "call": "decline", "children": [{ "role": "button", "name": format!("Decline with passkey: {title}"), "cls": "act" }] }),
+            &json!({ "role": "form", "name": sign, "cls": "act", "method": "get", "action": "", "intent": ID,
+              "call": "approve", "children": [{ "role": "button", "name": sign, "cls": "act" }] }),
+            &json!({ "role": "form", "name": decline, "cls": "act", "method": "get", "action": "", "intent": ID,
+              "call": "decline", "children": [{ "role": "button", "name": decline, "cls": "act" }] }),
         ]
     );
     // a row that is no intent's (the producer's ask) has no form; its acts stay in its own fold
@@ -187,6 +190,38 @@ fn an_approvals_row_carries_its_two_passkey_verdicts() {
     let html = html["html"].as_str().unwrap();
     assert!(html.contains(&format!("data-intent=\"{ID}\" data-call=\"approve\">")), "{html}");
     assert!(html.contains(&format!("data-intent=\"{ID}\" data-call=\"decline\">")), "{html}");
+}
+
+/// A sign control is never shown without the decision text it signs (Codex HOLD on fold-core#70 at ba714ab): an intent whose text is
+/// blank is still listed, but carries no passkey verdict, neither on its Approvals row nor in its own fold, and its fold says why.
+#[test]
+fn a_blank_intent_carries_no_passkey_verdict_anywhere() {
+    let mut waiting = pending();
+    for w in waiting.as_array_mut().unwrap() {
+        if w["id"] == ID {
+            w["text"] = json!("  ");
+        }
+    }
+    let root = overlay(json!({ "root": page(), "needs": { "as": "bobby", "waiting": waiting }, "now": NOW_MS }));
+    let folds: Value =
+        serde_json::from_str(&fold_core::wasm::fold_text(&json!({ "root": root, "opts": { "localTimeZone": "UTC" } }).to_string()))
+            .unwrap();
+    let node = |id: &str| folds.as_array().unwrap().iter().find(|p| p[0] == id).unwrap()[1].clone();
+    let list = node("needs~approvals");
+    let kids = list["kids"].as_array().unwrap();
+    let blank = kids.iter().find(|k| k["id"] == "needs-sign-0123456789ab").unwrap();
+    assert!(blank.get("acts").is_none(), "{blank}");
+    // the other item still carries its pair, each naming its words
+    let other = kids.iter().find(|k| k["id"] == "needs-sign-0a0a0a0a0a0a").unwrap();
+    let says: Vec<&str> = other["acts"].as_array().unwrap().iter().map(|a| a["says"].as_str().unwrap()).collect();
+    assert_eq!(says, ["Land <b>it</b> \"now\".", "Land <b>it</b> \"now\"."]);
+    let item = node("needs~approvals~needs-sign-0123456789ab");
+    assert!(item.get("act").is_none() && item.get("acts").is_none(), "{item}");
+    assert!(item.to_string().contains("It has no text to sign"), "{item}");
+    let tree = fold_core::wasm::ax_text(
+        &json!({ "node": list, "path": ["needs", "approvals"], "mode": "folds", "href": "viewer", "localTimeZone": "UTC" }).to_string(),
+    );
+    assert!(!tree.contains(&format!("\"intent\":\"{ID}\"")), "{tree}");
 }
 
 /// `basis --needs` reads the same folds at the same paths: `Needs you/Approvals/<item>` by title or by id, and its text names the

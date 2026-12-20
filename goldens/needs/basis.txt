@@ -9,9 +9,9 @@ Answer cake's question.  → needs/needs-ask-0
 in: Everything › Needs you
 # Approvals
 To personal-assistant · Waits for your signature.  → needs/approvals/needs-sign-0123456789ab
-act: Sign with passkey: To personal-assistant [approve 0123456789ab] · Decline with passkey: To personal-assistant [decline 0123456789ab]
+act: Sign with passkey: To personal-assistant: “Route the plan to the hubs.” [approve 0123456789ab] · Decline with passkey: To personal-assistant: “Route the plan to the hubs.” [decline 0123456789ab]
 To personal-cake-goal · Waits for your signature. Queued by an unknown seat; intent 0a0a0a0a0a0a.  → needs/approvals/needs-sign-0a0a0a0a0a0a
-act: Sign with passkey: To personal-cake-goal [approve 0a0a0a0a0a0a] · Decline with passkey: To personal-cake-goal [decline 0a0a0a0a0a0a]
+act: Sign with passkey: To personal-cake-goal: “Land <b>it</b> "now".” [approve 0a0a0a0a0a0a] · Decline with passkey: To personal-cake-goal: “Land <b>it</b> "now".” [decline 0a0a0a0a0a0a]
 
 @ needs/approvals/needs-sign-0123456789ab
 in: Everything › Needs you › Approvals

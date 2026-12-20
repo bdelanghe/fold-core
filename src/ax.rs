@@ -215,8 +215,9 @@ fn act_form(node: &Value, act: &Value, path: &[String], key: &str, one: bool) ->
 /// A row's own passkey verdicts (lib.rs `Kid::acts`: Approve and Decline on the intent the row is), as the same forms its fold
 /// shows ([`act_form`]: `data-intent` and `data-call`, taken by the viewer's script, sign.js), so the row signs or declines where
 /// it is listed, with no step into the fold first (Bobby 2026-12-20, Basis Needs you: "action should always be embedded"). Each is
-/// named by its label and the row's title ("Sign with passkey: To <seat>"), since a list holds one pair per row. Only an intent's
-/// own verdicts: any other act stays in its fold.
+/// named by its label, the row's title and the words it signs ("Sign with passkey: To <seat>: “<text>”"), so the control says the
+/// whole decision where it is pressed (Codex HOLD on fold-core#70 at ba714ab). A verdict with no words to sign is not shown here.
+/// Only an intent's own verdicts: any other act stays in its fold.
 fn row_acts(kid: &Value, path: &[String], id: &str) -> Vec<Value> {
     let mut at = path.to_vec();
     at.push(id.to_string());
@@ -224,9 +225,11 @@ fn row_acts(kid: &Value, path: &[String], id: &str) -> Vec<Value> {
     concat(get(kid, "acts"))
         .into_iter()
         .filter(|a| crate::needs::intent_of(a).is_some())
+        .filter(|a| get(a, "says").and_then(Value::as_str).is_some_and(|t| !t.trim().is_empty()))
         .map(|mut a| {
             let key = js::string(get(&a, "call")).trim().to_string();
-            let label = format!("{}: {title}", js::string(get(&a, "label")));
+            let says = get(&a, "says").and_then(Value::as_str).unwrap_or_default().to_string();
+            let label = format!("{}: {title}: “{says}”", js::string(get(&a, "label")));
             if let Some(m) = a.as_object_mut() {
                 m.insert("label".into(), label.into());
             }
