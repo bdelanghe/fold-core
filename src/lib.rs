@@ -505,8 +505,15 @@ impl Folder<'_> {
     }
 }
 
-/// fold.ts `fold`: the object as fold nodes, in the order fold.ts writes them (Map insertion order).
+/// fold.ts `fold`: the object as fold nodes, in the order fold.ts writes them (Map insertion order). A document folded raw draws
+/// none of its own intent verdicts (needs.rs `unsigned`): only [`needs::fold_live`] draws the live list's, in the same call that read
+/// it (Codex REFUSE on fold-core#70 at 615e4b0; Consolidator ruling: strip, then overlay, in one core call).
 pub fn fold(root: &Value, opts: &FoldOpts) -> Vec<(String, Node)> {
+    fold_drawn(&needs::unsigned(root), opts)
+}
+
+/// [`fold`] of a root whose verdicts are already the live overlay's: only [`needs::fold_live`] calls it.
+pub(crate) fn fold_drawn(root: &Value, opts: &FoldOpts) -> Vec<(String, Node)> {
     let tz = s(get(root, "meta").and_then(|m| get(m, "timeZone")));
     let mut f = Folder {
         opts,

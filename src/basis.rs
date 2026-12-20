@@ -46,7 +46,18 @@ impl Doc {
     /// Folds `root` (a page, deck or Markdown document as fold() takes it); `zone` is the reader's IANA zone.
     pub fn new(root: &Value, zone: Option<String>) -> Result<Doc, String> {
         let opts = FoldOpts { local_time_zone: zone.clone(), ..FoldOpts::default() };
-        let nodes = fold(root, &opts)
+        Doc::of(fold(root, &opts), zone)
+    }
+
+    /// [`Doc::new`] with Needs you read live from `live` (`{needs?, error?, now}`) in the same call (needs.rs `fold_live`): the only
+    /// way a Doc shows the live list's verdicts.
+    pub fn live(root: &Value, live: &Value, zone: Option<String>) -> Result<Doc, String> {
+        let opts = FoldOpts { local_time_zone: zone.clone(), ..FoldOpts::default() };
+        Doc::of(crate::needs::fold_live(root, live, &opts)?, zone)
+    }
+
+    fn of(folds: Vec<(String, crate::Node)>, zone: Option<String>) -> Result<Doc, String> {
+        let nodes = folds
             .into_iter()
             .map(|(id, n)| serde_json::to_value(n).map(|v| (id, v)).map_err(|e| e.to_string()))
             .collect::<Result<_, _>>()?;

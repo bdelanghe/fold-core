@@ -59,9 +59,9 @@ const server = Bun.serve({
     return new Response("", { status: 404 });
   },
 });
-const { fold, needs } = await core(readFileSync(join(viewer, "fold_core.wasm")));
-// the fleet's page as the viewer folds it: with Needs you read live
-const nodes = new Map(fold({ root: needs({ root: input.root, needs: { as: "bobby", waiting }, now: Date.now() }), files: {}, opts: { localTimeZone: "UTC" } }));
+const { fold } = await core(readFileSync(join(viewer, "fold_core.wasm")));
+// the fleet's page as the viewer folds it: with Needs you read live, in the same call (src/needs.rs `fold_live`)
+const nodes = new Map(fold({ root: input.root, files: {}, overlay: { needs: { as: "bobby", waiting }, now: Date.now() }, opts: { localTimeZone: "UTC" } }));
 const root = nodes.get("root") as { title: string; kids: { id: string }[] };
 const places = [["root", root], ...[root.kids[0]].filter(Boolean).map((k) => [k.id, nodes.get(k.id)])] as [string, { title: string; kids?: unknown[] }][];
 

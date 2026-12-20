@@ -244,13 +244,19 @@ test("a kept copy is said as not updated since its time, and how long ago", asyn
 });
 
 // Needs you, live (src/needs.rs, goldens/needs/overlay.json): the module's needs entry is the core's overlay, and the viewer folds the
-// document it gives; the live item's two acts are forms naming the intent, and ]] [[ step between the folds beside one.
+// document with the live read in the one call (fold's `overlay`, needs.rs `fold_live`); the live item's two acts are forms naming the
+// intent, and ]] [[ step between the folds beside one. The overlaid root folded raw draws none: nothing outlives that call.
 test("needs: the overlay through the module is the golden, and the viewer folds it to Approvals' item with its two acts", async () => {
   const cases = read(goldens, "needs", "overlay.json");
   for (const c of cases) expect(JSON.stringify(needs(c.input))).toBe(JSON.stringify(c.root));
   const live = cases[0].input, body = JSON.stringify(live.root);
-  const nodes = await open(fold, "https://data.test/page.json", { fetch: async () => new Response(body), opts: () => ({ localTimeZone: "UTC" }),
+  const forms = (nodes: Map<string, unknown>, at: string[]) => all(toDom(doc, viewOf(ax, nodes, href(at, "folds"), "UTC").tree) as El).filter((e) => e.tag === "form" && e.attrs["data-intent"]);
+  const raw = await open(fold, "https://data.test/page.json", { fetch: async () => new Response(body), opts: () => ({ localTimeZone: "UTC" }),
     root: (root: unknown) => needs({ root, needs: live.needs, now: live.now }) });
+  expect(forms(raw, ["needs", "approvals", "needs-sign-0123456789ab"])).toEqual([]);
+  expect(() => fold({ root: live.root, files: {}, overlay: { needs: live.needs } })).toThrow(/fold-core: now/);
+  const nodes = await open(fold, "https://data.test/page.json", { fetch: async () => new Response(body), opts: () => ({ localTimeZone: "UTC" }),
+    overlay: async () => ({ needs: live.needs, now: live.now }) });
   const at = ["needs", "approvals", "needs-sign-0123456789ab"];
   expect(nodes.has(at.join("~"))).toBe(true);
   expect([...nodes.keys()].some((k) => k.includes("999999999999"))).toBe(false);
@@ -335,7 +341,7 @@ test("pressed: a control signs only when its words are the live record's, and ne
   // the page takes its verdict through `pressed`, with the form's own words (data-says), and folds a site with no live list unsigned
   const page = readFileSync(join(import.meta.dir, "index.html"), "utf8");
   expect(page).toContain("pressed(id, call, f.dataset.says, live?.needs?.waiting, f.querySelector(\"button\")?.textContent)");
-  expect(page).toContain("needs({ root, live: false, now: Date.now() })");
+  expect(page).toContain("() => ({ live: false, now: Date.now() })");
 });
 
 test("sign: approve signs only the challenge's own intent, said before it asks, at endpoints built from the id", async () => {

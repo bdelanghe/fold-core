@@ -20,7 +20,6 @@
 //!   `push`/`unsubscribe`), which the viewer takes. What is pushed for a new item is [`notice`]: its one line and its fold's path.
 
 use serde_json::{json, Map, Value};
-use std::cell::RefCell;
 
 /// A seat title as chitin's proto.ts `Title` takes one: a letter or digit, then up to 127 letters, digits, `.`, `_` or `-`. A
 /// record's `to` is drawn in every control on it ([`control_name`]); held to this, it can carry no bidi control, quote or space that
@@ -30,40 +29,6 @@ pub fn seat_ok(t: &str) -> bool {
     let b = t.as_bytes();
     let ok = |c: &u8| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-');
     !b.is_empty() && b.len() <= 128 && b[0].is_ascii_alphanumeric() && b.iter().all(ok)
-}
-
-thread_local! {
-    /// The verdicts the last [`overlay`] (or [`overlay_case`]) in this thread made from the live list: each one's intent id, verdict,
-    /// recipient and words. Only these are drawn ([`signs`]); a verdict any document wrote, folded or drawn without the overlay, is
-    /// not, whatever it says (Codex REFUSE on fold-core#70 at d7ab94d: raw `fold`, `ax` and `html` drew a document's own verdicts).
-    /// Each overlay replaces the set, a failed live read or a site with no live list empties it, so what is drawn is what waits now.
-    /// Kept per thread, outside the JSON, so a document cannot write itself in: the viewer's module and `basis` fold in the thread
-    /// that read the live list.
-    static GRANTED: RefCell<Vec<(String, &'static str, String, String)>> = const { RefCell::new(Vec::new()) };
-}
-
-/// Replaces the drawable verdicts with exactly those `items` ([`item`]) carry.
-fn grant(items: &[Value]) {
-    let all = items
-        .iter()
-        .flat_map(get_acts)
-        .filter_map(|a| {
-            let (id, verdict) = intent_of(&a)?;
-            Some((id, verdict, text(&a, "to")?.to_string(), text(&a, "says")?.to_string()))
-        })
-        .collect();
-    GRANTED.with(|g| *g.borrow_mut() = all);
-}
-
-fn get_acts(i: &Value) -> Vec<Value> {
-    i.get("act").into_iter().chain(i.get("acts").and_then(Value::as_array).into_iter().flatten()).cloned().collect()
-}
-
-/// Whether verdict `act` is one the last overlay in this thread made: the same intent, verdict, recipient and words.
-fn granted(act: &Value) -> bool {
-    let Some((id, verdict)) = intent_of(act) else { return false };
-    let (to, says) = (text(act, "to").unwrap_or(""), text(act, "says").unwrap_or(""));
-    GRANTED.with(|g| g.borrow().iter().any(|(i, v, t, w)| *i == id && *v == verdict && t == to && w == says))
 }
 
 /// The id of the section the overlay writes into (home fleet_map.ts's Needs you).
@@ -256,10 +221,11 @@ pub fn intent_of(act: &Value) -> Option<(String, &'static str)> {
 }
 
 /// Whether `act` is a verdict on an intent that may be shown: one [`intent_of`] names, carrying visible words (`says`, set by
-/// [`item`] from the intent's record) and a seat as its recipient, and one the live overlay made ([`GRANTED`]): never a document's
-/// own. Every control on an intent is one of these (ax.rs, lib.rs), so none is drawn that the live list did not offer.
+/// [`item`] from the intent's record) and a seat as its recipient. Every control on an intent is one of these (ax.rs, lib.rs). A
+/// document's own never reaches them: `fold` strips every verdict a document or its source files carry ([`unsigned`]), and only
+/// [`fold_live`] adds the live list's, in the one call that folds them; nothing is kept between calls.
 pub fn signs(act: &Value) -> bool {
-    control_name(act).is_some() && granted(act)
+    control_name(act).is_some()
 }
 
 /// The one name a control for verdict `act` on an intent has, wherever it is drawn (src/ax.rs act_form, a row's or a fold's):
@@ -298,8 +264,6 @@ pub const PUSH_ACTS: [(&str, &str); 2] = [("subscribe", "Notify me on this devic
 pub fn overlay_with(root: &Value, live: Live, now_ms: i64, push: bool) -> Value {
     // first, and whatever the document holds: no verdict but the live list's is ever offered (see [`unsigned`])
     let mut root = unsigned(root);
-    // and nothing is drawn but what this overlay offers: a document with no Needs-you section offers nothing
-    grant(&[]);
     let Some(sections) = root.get_mut("sections").and_then(Value::as_array_mut) else { return root };
     let Some(section) = sections.iter_mut().find(|s| text(s, "id") == Some(SECTION)) else { return root };
     let Some(sec) = section.as_object_mut() else { return root };
@@ -320,21 +284,13 @@ pub fn overlay_with(root: &Value, live: Live, now_ms: i64, push: bool) -> Value 
         text(g, "title").is_some_and(|t| !t.trim().is_empty()) || g.get("items").and_then(Value::as_array).is_none_or(|i| !i.is_empty())
     });
     let approvals = match live {
-        Live::Read([]) => {
-            grant(&[]);
-            None
-        }
+        Live::Read([]) => None,
         Live::Read(w) => {
             let items: Vec<Value> = w.iter().map(|w| item(w, now_ms)).collect();
-            // these, and only these, are drawn ([`signs`]) until the next overlay in this thread
-            grant(&items);
             Some(json!({ "title": APPROVALS, "items": items }))
         }
         // why is a notice, said in the viewer's notices zone (index.html), never in the fold: the fold only says what is so
-        Live::Failed(_) => {
-            grant(&[]);
-            Some(json!({ "title": APPROVALS, "items": [], "empty": UNREAD }))
-        }
+        Live::Failed(_) => Some(json!({ "title": APPROVALS, "items": [], "empty": UNREAD })),
     };
     groups.splice(0..0, approvals);
     sec.insert("groups".into(), groups.into());
@@ -352,7 +308,6 @@ pub fn overlay_case(case: &Value) -> Result<Value, String> {
     let root = case.get("root").ok_or("no root")?;
     // `live: false`: a site that reads no live list (no needs.json): the document as it is, with no verdict to offer
     if case.get("live") == Some(&Value::Bool(false)) {
-        grant(&[]);
         return Ok(unsigned(root));
     }
     let now = case.get("now").and_then(Value::as_f64).ok_or("now: the time in ms is needed")? as i64;
@@ -363,6 +318,17 @@ pub fn overlay_case(case: &Value) -> Result<Value, String> {
         (None, Some(w)) => overlay_with(root, Live::Read(&w), now, push),
         (None, None) => overlay(root, Live::Failed("the live list was not given"), now),
     })
+}
+
+/// The one call that draws the live list's verdicts (Consolidator ruling on fold-core#70 at 615e4b0): `root` (with its source
+/// files already read in, lib.rs `with_sources`, which strips what they carry) with every verdict it holds stripped, Needs you
+/// overlaid from `live` (`{needs?, error?, live?, now}`, as [`overlay_case`] takes it), and folded. Nothing is kept for a later call:
+/// a raw `fold` after this one draws none. Any error draws nothing at all: there is no fold to draw from.
+pub fn fold_live(root: &Value, live: &Value, opts: &crate::FoldOpts) -> Result<Vec<(String, crate::Node)>, String> {
+    let Some(live) = live.as_object() else { return Err("overlay: an object {needs?, error?, live?, now} is needed".into()) };
+    let mut case = live.clone();
+    case.insert("root".into(), root.clone());
+    Ok(crate::fold_drawn(&overlay_case(&Value::Object(case))?, opts))
 }
 
 /// `needs.json`'s answer: `{as, waiting, push}`, `push` whether this server sends notifications (its subscribe routes are on).

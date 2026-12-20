@@ -54,7 +54,8 @@ fn json_call(input: &str, f: impl FnOnce(Value) -> Result<String, String>) -> St
         .unwrap_or_else(|e| json!({ "error": e }).to_string())
 }
 
-/// Folds one `{root, files, opts}` JSON text into its fold list's JSON text.
+/// Folds one `{root, files, opts, overlay?}` JSON text into its fold list's JSON text. With `overlay` (`{needs?, error?, live?, now}`,
+/// the viewer's live read) Needs you is read live in the same call (needs.rs `fold_live`); without it no verdict is drawn.
 pub fn fold_text(input: &str) -> String {
     json_call(input, |case| {
         let opts: FoldOpts = match case.get("opts") {
@@ -64,7 +65,11 @@ pub fn fold_text(input: &str) -> String {
         let files = case.get("files").and_then(Value::as_object).cloned().unwrap_or_default();
         let read = |p: &str| files.get(p).and_then(Value::as_str).map(str::to_string);
         let root = case.get("root").ok_or("no root")?;
-        serde_json::to_string(&fold(&with_sources(root, &read), &opts)).map_err(|e| e.to_string())
+        let folds = match case.get("overlay") {
+            Some(live) => crate::needs::fold_live(&with_sources(root, &read), live, &opts)?,
+            None => fold(&with_sources(root, &read), &opts),
+        };
+        serde_json::to_string(&folds).map_err(|e| e.to_string())
     })
 }
 
@@ -101,7 +106,8 @@ pub fn ax_text(input: &str) -> String {
     })
 }
 
-/// A document with Needs you read live (src/needs.rs `overlay_case`), from `{root, needs?, error?, now}`: the root to fold.
+/// A document with Needs you read live (src/needs.rs `overlay_case`), from `{root, needs?, error?, now}`: the overlaid root, to
+/// read. Folded raw it draws none of its verdicts: `fold_text` with `overlay` draws them.
 pub fn needs_text(input: &str) -> String {
     json_call(input, |case| serde_json::to_string(&crate::needs::overlay_case(&case)?).map_err(|e| e.to_string()))
 }

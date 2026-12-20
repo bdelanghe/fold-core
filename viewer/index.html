@@ -250,15 +250,16 @@ async function load() {
     const reading = needsUrl ? readNeeds(needsUrl) : null;
     // each live node's data in its fold (graft), and each such fold says its node's source and time (stamp)
     const held = folds?.nodes() ?? [];
-    // with no live list here, the document still offers no verdict of its own (src/needs.rs `unsigned`): only the live list's are signed
-    const withNeeds = reading ? async (root) => { live = await reading; return needs({ root, ...live, now: Date.now() }); } : (root) => needs({ root, live: false, now: Date.now() });
+    // folded with the document in the one core call (src/needs.rs `fold_live`), the only one that draws the live list's verdicts; with
+    // no live list here, the document still offers no verdict of its own (lib.rs `fold` strips them)
+    const overlay = reading ? async () => ({ ...(live = await reading), now: Date.now() }) : () => ({ live: false, now: Date.now() });
     // and each fold read by reference in its slot (a manifest read as the document is its placeholders first)
     const top = async (root) => {
       const r = root?.["@type"] === "FoldManifest" ? manifestRoot(root) : root;
       placed = refs ? foldNodes(r, refs.folds()) : [];
-      return withNeeds(graft(graft(r, held), placed));
+      return graft(graft(r, held), placed);
     };
-    const next = stamp(await open(fold, data.url, { root: top, opts: (modified) => ({ ...(data.source ? { source: data.source } : {}), updated: modified ?? new Date().toISOString(), localTimeZone: zone }), stored: (at) => { kept = at; } }), [...held, ...placed]);
+    const next = stamp(await open(fold, data.url, { root: top, overlay, opts: (modified) => ({ ...(data.source ? { source: data.source } : {}), updated: modified ?? new Date().toISOString(), localTimeZone: zone }), stored: (at) => { kept = at; } }), [...held, ...placed]);
     checkedAt = Date.now(); // read now: a check that found nothing new is still a check (Bobby 11-08: "reads as stale")
     const text = JSON.stringify([...next]);
     if (text === said) { stale(); checkedLine(); return false; }
@@ -340,7 +341,7 @@ document.addEventListener("submit", async (e) => {
 });
 // Offline: the shell and the last document read are kept (sw.js), so with the host asleep this page still opens on its last fold.
 navigator.serviceWorker?.register("sw.js").catch(() => {});
-const { fold, ax, needs } = await core(await (await fetch("fold_core.wasm")).arrayBuffer());
+const { fold, ax } = await core(await (await fetch("fold_core.wasm")).arrayBuffer());
 await folds?.check();
 // Folds by reference are not waited for: the page is drawn now, and each part lands in its own slot when it is read.
 refs?.check().then(() => refs.watch());

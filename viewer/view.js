@@ -23,10 +23,11 @@ export const froms = (o) =>
  * The document at `url` (absolute), folded: its `from` files are fetched relative to it, and one that cannot be fetched is left out,
  * so the core notes it as fold.ts does. `opts(modified)` gives the fold's options from the document's Last-Modified (an ISO time, or
  * null when it has none). `stored(at)` is told when the copy read was kept (sw.js's Fold-Stored, an ISO time), or null for a fresh one.
- * `root(r)` is given the document before it is folded, and what it returns (or resolves to) is folded (Needs you read live: the core's
- * `needs`, which may wait for its own read, begun beside this one).
+ * `root(r)` is given the document before it is folded, and what it returns (or resolves to) is folded. `overlay()` gives (or resolves
+ * to) Needs you's live read, `{needs?, error?, live?, now}`, which may wait for its own read, begun beside this one: the core folds the
+ * document with it in the same call (src/needs.rs `fold_live`), the only call that draws its verdicts. With none, none is drawn.
  */
-export async function open(fold, url, { fetch = globalThis.fetch, opts = () => ({}), stored = () => {}, root: live = (r) => r } = {}) {
+export async function open(fold, url, { fetch = globalThis.fetch, opts = () => ({}), stored = () => {}, root: live = (r) => r, overlay = null } = {}) {
   const r = await fetch(url, { cache: "no-cache" });
   if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText ?? ""}`.trim());
   const kept = r.headers?.get?.("fold-stored");
@@ -38,7 +39,8 @@ export async function open(fold, url, { fetch = globalThis.fetch, opts = () => (
   }));
   const modified = r.headers?.get?.("last-modified");
   const whole = await live(root);
-  return new Map(fold({ root: whole, files, opts: opts(modified && !Number.isNaN(Date.parse(modified)) ? new Date(modified).toISOString() : null) }));
+  const read = overlay ? await overlay() : null;
+  return new Map(fold({ root: whole, files, ...(read ? { overlay: read } : {}), opts: opts(modified && !Number.isNaN(Date.parse(modified)) ? new Date(modified).toISOString() : null) }));
 }
 
 // ── Live folds (BRIEF-stint-2026-11-03-basis-live-folds Part A) ───────────────────────────────────────────────────────────────────
