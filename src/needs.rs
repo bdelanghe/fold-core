@@ -225,7 +225,7 @@ pub fn intent_of(act: &Value) -> Option<(String, &'static str)> {
 /// intent is one of these (ax.rs, lib.rs). A document's own never reaches them: `fold` strips every verdict a document or its
 /// source files carry ([`unsigned`]), and only [`fold_live`] adds the live list's, sealed, in the one call that folds them. Any
 /// entry that takes hand-built nodes or trees (wasm `ax_json`, `html_json`, `walk_json`, the C ABI; `ax::ax_of`, `ax::acts_of`,
-/// `html::html`, `page::page`, `page::acts`) draws none of theirs: a verdict without this instance's seal is no act (Consolidator
+/// `html::html`, `page::page`, `page::acts`, `basis::Doc::from_nodes` with `Doc::ax` and `Doc::text`) draws none of theirs: a verdict without this instance's seal is no act (Consolidator
 /// ruling on fold-core#70 at 4019b92: the seal).
 pub fn signs(act: &Value) -> bool {
     control_name(act).is_some() && seal_ok(act)

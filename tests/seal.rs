@@ -126,6 +126,17 @@ fn a_verdict_with_a_missing_or_forged_seal_draws_nothing_through_any_node_entry(
         }
         // page::acts: the act map lists none of them
         assert_eq!(fold_core::page::acts(&nodes), fold_core::page::acts(&bare), "{seal:?}");
+        // basis::Doc::from_nodes, then Doc::ax and Doc::text: the same trees and text as with no verdicts, no act line for a verdict
+        // (Codex REFUSE on fold-core#70 at fd4bbe5, finding 1)
+        let (d, db) = (fold_core::basis::Doc::from_nodes(&nodes, Some("UTC".into())), fold_core::basis::Doc::from_nodes(&bare, Some("UTC".into())));
+        for (id, _) in &nodes {
+            let path = path_of(id);
+            let (t, x) = (d.ax(&path), d.text(&path));
+            assert_eq!(forms(&t), vec![], "{seal:?} {id}: {t}");
+            assert_eq!(t, db.ax(&path), "{seal:?} {id}");
+            assert_eq!(x, db.text(&path), "{seal:?} {id}");
+            assert!(!x.contains("passkey"), "{seal:?} {id}: {x}");
+        }
         // wasm walk_text and the C ABI's walk: the same walk as with no verdicts
         let walk = |nodes: &[(String, Value)]| json!({ "nodes": nodes, "opts": { "budgets": [{ "id": "view.words", "value": 1 }], "localTimeZone": "UTC" } });
         let w = fold_core::wasm::walk_text(&walk(&nodes).to_string());
@@ -138,6 +149,11 @@ fn a_verdict_with_a_missing_or_forged_seal_draws_nothing_through_any_node_entry(
     let walk = |nodes: &[(String, Value)]| json!({ "nodes": nodes, "opts": { "budgets": [{ "id": "view.words", "value": 1 }], "localTimeZone": "UTC" } });
     let bare: Vec<(String, Value)> = live.iter().map(|(i, n)| (i.clone(), fold_core::needs::unsigned(n))).collect();
     assert_ne!(fold_core::wasm::walk_text(&walk(&live).to_string()), fold_core::wasm::walk_text(&walk(&bare).to_string()));
+    // and Doc::from_nodes of the live folds, whose verdicts this process sealed, does draw them
+    let dl = fold_core::basis::Doc::from_nodes(&live, Some("UTC".into()));
+    let item = path_of("needs~approvals~needs-sign-0123456789ab");
+    assert_eq!(forms(&dl.ax(&item)).len(), 2);
+    assert!(dl.text(&item).contains("passkey"), "{}", dl.text(&item));
     // the copied seal: right for the approve, so only the approve is drawn; the decline, carrying the approve's seal, is not
     let copied = hand_built(Some(&real));
     let t = ax(&copied[0].1, &path_of(&copied[0].0));

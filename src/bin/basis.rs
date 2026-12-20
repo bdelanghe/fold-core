@@ -48,8 +48,9 @@ fn takes(cmd: &str) -> &'static [&'static str] {
     }
 }
 
-/// An ax tree as printed: without any verdict's seal, which is this process's alone and never output (Consolidator ruling on
-/// fold-core#70 at 4019b92: the seal).
+/// An ax tree as printed: without any verdict's seal, which is this process's alone and means nothing outside it (Consolidator
+/// ruling on fold-core#70 at 4019b92: the seal). Seals do reach a host in machine output (wasm and C ABI `fold_json`, `ax_json`),
+/// which needs them to draw; they never reach HTML, the DOM or spoken text, and this command prints none.
 fn unsealed(mut v: Value) -> Value {
     match &mut v {
         Value::Object(m) => {
