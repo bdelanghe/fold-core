@@ -243,7 +243,7 @@ async function signs(w: number, h: number) {
 }
 {
   const r = await signs(390, 844);
-  const ok = r.ready && JSON.stringify(r.forms) === JSON.stringify(["Sign with passkey", "Decline with passkey"]) && r.approved && r.asked === "1,2,3 required"
+  const ok = r.ready && JSON.stringify(r.forms) === JSON.stringify(["Sign with passkey: “Route the plan to the hubs.”", "Decline with passkey: “Route the plan to the hubs.”"]) && r.approved && r.asked === "1,2,3 required"
     && r.stepped && r.declined && !r.groups.includes("Approvals") && waiting.length === 0
     && r.empty === "No notices" && r.still.every((x: string) => x === r.still[0])
     && JSON.stringify(seen) === JSON.stringify(["GET /approve/v1/challenge/0123456789ab", "POST /approve/v1/assertion/0123456789ab application/json", "GET /approve/v1/decline/0a0a0a0a0a0a", "POST /approve/v1/decline/0a0a0a0a0a0a application/json"]);

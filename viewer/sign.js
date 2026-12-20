@@ -10,19 +10,23 @@
 // what the item showed, or when a decline's challenge does not say it is one. The endpoints are built from the intent's id (12 hex,
 // chitin's), never taken from a document. The seats (and chitin, for a decline) verify the assertion; nothing here holds a key.
 
-/** Whether `t` has a character a reader can see: not only whitespace, controls, default-ignorable code points (U+FEFF, U+200B,
- * U+2060, the Hangul fillers) or U+2800 (src/needs.rs `visible`: the same test). Nothing is signed on words nobody can read. */
-export const visible = (t) => typeof t === "string" && /[^\s\p{Cc}\p{Default_Ignorable_Code_Point}\u2800]/u.test(t);
+/** Whether `t` has a character a reader can see: not only whitespace, controls, format characters (Cf, such as U+FFF9–U+FFFB),
+ * default-ignorable code points (U+FEFF, U+200B, U+2060, the Hangul fillers) or U+2800 (src/needs.rs `visible`: the same test).
+ * Nothing is signed on words nobody can read (Codex HOLD on fold-core#70 at 84fa601: U+FFF9–U+FFFB passed). */
+export const visible = (t) => typeof t === "string" && /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u.test(t);
 /**
- * What a pressed control on intent `id`, showing the words `says` (its form's data-says: src/ax.rs act_form), may sign, from the live
- * list `waiting` (needs.json's): `{shown: {to, text}}` when that intent waits and its record's words are the ones the control shows,
- * else `{said}`, why nothing is signed. A control never signs other words than it shows (Codex HOLD on fold-core#70 at 596fce0).
+ * What a pressed control on intent `id` may sign, from the live list `waiting` (needs.json's): `{shown: {to, text}}` when that
+ * intent waits, its record's words are the control's `says` (its form's data-says: src/ax.rs act_form), and the control's own
+ * visible name `name` (its button's text) ends with those words in quotes, as act_form names every intent control; else `{said}`,
+ * why nothing is signed. A control never signs other words than it shows (Codex HOLD on fold-core#70 at 596fce0; at 84fa601: the
+ * check compared only the hidden attribute, so the words shown were bound to nothing).
  */
-export function pressed(id, says, waiting) {
+export function pressed(id, says, waiting, name) {
   const w = (Array.isArray(waiting) ? waiting : []).find((x) => x?.id === id);
   if (!w) return { said: "Nothing was signed: this isn't waiting for you now." };
   if (typeof w.text !== "string" || !visible(w.text)) return { said: "Nothing was signed: it has no words to sign." };
-  if (says !== w.text) return { said: `Nothing was signed: the words on that control are not this intent's. It says “${w.text}”.` };
+  const shows = typeof name === "string" && name.trim().endsWith(`“${w.text}”`);
+  if (says !== w.text || !shows) return { said: `Nothing was signed: the words on that control are not this intent's. It says “${w.text}”.` };
   return { shown: { to: w.to, text: w.text } };
 }
 /** chitin's intent id (pending.ts `ID`). */

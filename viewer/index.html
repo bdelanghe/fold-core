@@ -323,7 +323,8 @@ document.addEventListener("submit", async (e) => {
   if (Object.hasOwn(ENDPOINTS, call)) {
     // the control's own words (src/ax.rs act_form `says`, from the intent's record) must be the live record's for that intent: a control
     // never signs other words than it shows (Codex HOLD on fold-core#70 at 596fce0; sign.js `pressed`)
-    const p = pressed(id, f.dataset.says, live?.needs?.waiting);
+    // and the words it shows: its button's own text, which must end with that record's words (Codex HOLD on fold-core#70 at 84fa601)
+    const p = pressed(id, f.dataset.says, live?.needs?.waiting, f.querySelector("button")?.textContent);
     r = p.shown ? await sign(id, call, p.shown, { say: tell }) : { ok: false, changed: true, said: p.said };
   } else { f.removeAttribute("aria-busy"); return; }
   f.removeAttribute("aria-busy");

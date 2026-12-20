@@ -256,8 +256,8 @@ test("needs: the overlay through the module is the golden, and the viewer folds 
   expect([...nodes.keys()].some((k) => k.includes("999999999999"))).toBe(false);
   const els = all(toDom(doc, viewOf(ax, nodes, href(at, "folds"), "UTC").tree) as El);
   expect(els.filter((e) => e.tag === "form").map((e) => [e.attrs["aria-label"], e.attrs.method, e.attrs.action, e.attrs["data-intent"], e.attrs["data-call"]])).toEqual([
-    ["Sign with passkey", "get", "", "0123456789ab", "approve"],
-    ["Decline with passkey", "get", "", "0123456789ab", "decline"],
+    ["Sign with passkey: “Route the plan to the hubs.”", "get", "", "0123456789ab", "approve"],
+    ["Decline with passkey: “Route the plan to the hubs.”", "get", "", "0123456789ab", "decline"],
   ]);
   // ]] and [[: path arithmetic over the parent's folds, null at either end, at the root, and onto a row that is a link
   expect(beside(nodes, ["needs", "approvals"], 1)).toEqual(["needs", "needs-ask-0"]);
@@ -295,12 +295,19 @@ function gateway(intent: { id: string; to: string; text: string }, { challenge =
 // made of invisible characters are no words (src/needs.rs `visible`, the same test).
 test("pressed: a control signs only when its words are the live record's, and never on invisible words", async () => {
   const id = "0123456789ab", waiting = [{ id, as: "bobby", to: "personal-assistant", text: "Route the plan." }];
-  expect(pressed(id, "Route the plan.", waiting)).toEqual({ shown: { to: "personal-assistant", text: "Route the plan." } });
-  expect(pressed(id, "Approve the safe thing", waiting).said).toBe("Nothing was signed: the words on that control are not this intent's. It says “Route the plan.”.");
+  const named = "Sign with passkey: “Route the plan.”";
+  expect(pressed(id, "Route the plan.", waiting, named)).toEqual({ shown: { to: "personal-assistant", text: "Route the plan." } });
+  expect(pressed(id, "Route the plan.", waiting, `Sign with passkey: To x: ${named.slice(19)}`).shown).toEqual({ to: "personal-assistant", text: "Route the plan." });
+  // Codex HOLD on fold-core#70 at 84fa601: the hidden data-says matching the live record is not enough; the control's own visible
+  // words must end with that record's words, so a control drawn as "Sign" beside a producer's fold text signs nothing
+  for (const n of [undefined, "Sign with passkey", "Sign: “Approve the safe thing”", "“Route the plan.” and more"]) {
+    expect(pressed(id, "Route the plan.", waiting, n).said).toBe("Nothing was signed: the words on that control are not this intent's. It says “Route the plan.”.");
+  }
+  expect(pressed(id, "Approve the safe thing", waiting, named).said).toBe("Nothing was signed: the words on that control are not this intent's. It says “Route the plan.”.");
   expect(pressed(id, undefined, waiting).shown).toBeUndefined(); // a control with no words of its own signs nothing
   expect(pressed("aaaaaaaaaaaa", "Route the plan.", waiting).said).toBe("Nothing was signed: this isn't waiting for you now.");
   expect(pressed(id, "\ufeff", [{ ...waiting[0], text: "\ufeff" }]).said).toBe("Nothing was signed: it has no words to sign.");
-  for (const t of ["", " ", "\ufeff", "\u200b\u200d", "\u2060\t\u3164", "\u2800", "\u{e0041}\ufe0f", "\u00ad", "\u202e"]) expect(visible(t)).toBe(false);
+  for (const t of ["", " ", "\ufeff", "\u200b\u200d", "\u2060\t\u3164", "\u2800", "\u{e0041}\ufe0f", "\u00ad", "\u202e", "\ufff9", "\ufffa", "\ufffb", "\ufff9\ufffa\ufffb", " \ufffb\u2064\u{e0001}", "\u{110bd}\u{1343f}"]) expect(visible(t)).toBe(false);
   for (const t of ["a", "\ufeffok", "é", "日本", "\u{1f600}"]) expect(visible(t)).toBe(true);
   // the challenge's own words, if invisible, are never signed either
   const it = { id, to: "personal-assistant", text: "\u200b" }, g = gateway(it);
@@ -308,7 +315,7 @@ test("pressed: a control signs only when its words are the live record's, and ne
   expect(g.calls.some((c: string) => c.startsWith("POST") || c.startsWith("passkey"))).toBe(false);
   // the page takes its verdict through `pressed`, with the form's own words (data-says), and folds a site with no live list unsigned
   const page = readFileSync(join(import.meta.dir, "index.html"), "utf8");
-  expect(page).toContain("pressed(id, f.dataset.says, live?.needs?.waiting)");
+  expect(page).toContain("pressed(id, f.dataset.says, live?.needs?.waiting, f.querySelector(\"button\")?.textContent)");
   expect(page).toContain("needs({ root, live: false, now: Date.now() })");
 });
 

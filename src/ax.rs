@@ -171,11 +171,26 @@ pub const TOKEN_FIELD: &str = "token";
 /// Notifications on this device (`push`/`subscribe`, `push`/`unsubscribe`: src/needs.rs `PUSH_ACTS`, BRIEF addendum 2) are the
 /// script's too, as only a page can ask for a push subscription: they carry their call as `push`, and with no script do nothing.
 ///
-/// A form is named by the fold's title when it is the fold's one act, else by its own label.
+/// A form is named by the fold's title when it is the fold's one act, else by its own label; a verdict on an intent, always by its
+/// label and the words it signs, “<says>”, last.
 fn act_form(node: &Value, act: &Value, path: &[String], key: &str, one: bool) -> Value {
-    let label = get(act, "label").cloned();
     let cap = js::string(get(act, "cap"));
     let intent = crate::needs::intent_of(act);
+    // a verdict on an intent is named by the words it signs, in quotes at the end of its name, wherever it is drawn (a row's, by
+    // row_acts, already ends with them): the words it shows are its `says`, which the viewer checks against the live record and
+    // against the button's own text when it is pressed (viewer/sign.js `pressed`), so no fold text a producer writes beside it
+    // decides what it reads as (Codex HOLD on fold-core#70 at 84fa601: "the press-time check compares the hidden attribute, leaving
+    // fold text unbound")
+    let says = intent.as_ref().and_then(|_| get(act, "says")).and_then(Value::as_str);
+    let label = match says {
+        Some(w) => {
+            let l = js::string(get(act, "label"));
+            let end = format!("\u{201c}{w}\u{201d}");
+            let named = if l.trim_end().ends_with(&end) { l } else { format!("{l}: {end}") };
+            Some(Value::String(named))
+        }
+        None => get(act, "label").cloned(),
+    };
     let passkey = matches!(cap.trim(), "webauthn" | "approve") && (truthy(get(node, "href")) || intent.is_some());
     let push = (cap.trim() == "push")
         .then(|| js::string(get(act, "call")))
@@ -193,7 +208,8 @@ fn act_form(node: &Value, act: &Value, path: &[String], key: &str, one: bool) ->
         }
         ("post", format!("act/{}", act_id(path, key)).into(), f)
     };
-    let name = if one { present(get(node, "title")).or(label.as_ref()).cloned() } else { label.clone() };
+    // an intent's verdict is named by its own words even as its fold's one act, never by the fold's title
+    let name = if one && says.is_none() { present(get(node, "title")).or(label.as_ref()).cloned() } else { label.clone() };
     // A typed field (src/act.rs `Input`), its text box before the button: named by its own label, posted as `args.<field>`.
     let mut kids = vec![];
     if let (false, Some(i)) = (passkey, crate::act::input_of(act)) {

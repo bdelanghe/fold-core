@@ -53,12 +53,21 @@ pub fn endpoints(id: &str, verdict: &str) -> Option<(String, String)> {
 /// The two verdicts a Needs-you item takes, in its acts' order: Enter runs the first.
 pub const VERDICTS: [(&str, &str); 2] = [("approve", "Sign with passkey"), ("decline", "Decline with passkey")];
 
-/// Whether `t` has a character a reader can see: not only whitespace, controls or default-ignorable code points (Unicode's
-/// Default_Ignorable_Code_Point, such as U+FEFF, U+200B, U+2060 and the Hangul fillers) or the blank braille pattern U+2800. A
-/// verdict is never offered on words nobody can read (Codex HOLD on fold-core#70 at 596fce0: "Invisible-only text such as U+FEFF
-/// still produces both verdicts"). viewer/sign.js `visible` is the same test.
+/// Whether `t` has a character a reader can see: not only whitespace, controls, format characters (General_Category Cf, such as
+/// the interlinear annotation marks U+FFF9–U+FFFB), default-ignorable code points (Unicode's Default_Ignorable_Code_Point, such as
+/// U+FEFF, U+200B, U+2060 and the Hangul fillers) or the blank braille pattern U+2800. A verdict is never offered on words nobody
+/// can read (Codex HOLD on fold-core#70 at 596fce0: "Invisible-only text such as U+FEFF still produces both verdicts"; at 84fa601:
+/// U+FFF9–U+FFFB passed, being Cf but not default-ignorable). viewer/sign.js `visible` is the same test.
 pub fn visible(t: &str) -> bool {
-    t.chars().any(|c| !c.is_whitespace() && !c.is_control() && !ignorable(c))
+    t.chars().any(|c| !c.is_whitespace() && !c.is_control() && !cf(c) && !ignorable(c))
+}
+
+/// Unicode's format characters, General_Category Cf (UnicodeData.txt, Unicode 15.1).
+fn cf(c: char) -> bool {
+    matches!(c as u32,
+        0x00AD | 0x0600..=0x0605 | 0x061C | 0x06DD | 0x070F | 0x0890..=0x0891 | 0x08E2 | 0x180E | 0x200B..=0x200F
+        | 0x202A..=0x202E | 0x2060..=0x2064 | 0x2066..=0x206F | 0xFEFF | 0xFFF9..=0xFFFB | 0x110BD | 0x110CD | 0x13430..=0x1343F
+        | 0x1BCA0..=0x1BCA3 | 0x1D173..=0x1D17A | 0xE0001 | 0xE0020..=0xE007F)
 }
 
 /// Unicode's Default_Ignorable_Code_Point (DerivedCoreProperties.txt), and U+2800.

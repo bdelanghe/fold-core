@@ -131,19 +131,19 @@ fn a_live_item_is_a_fold_with_two_passkey_verdicts() {
     assert_eq!(
         row["children"],
         json!([
-            { "role": "form", "name": "Sign with passkey", "cls": "act", "method": "get", "action": "", "intent": ID, "call": "approve",
-              "says": "Route the plan to the hubs.", "children": [{ "role": "button", "name": "Sign with passkey", "cls": "act" }] },
-            { "role": "form", "name": "Decline with passkey", "cls": "act", "method": "get", "action": "", "intent": ID, "call": "decline",
-              "says": "Route the plan to the hubs.", "children": [{ "role": "button", "name": "Decline with passkey", "cls": "act" }] },
+            { "role": "form", "name": "Sign with passkey: “Route the plan to the hubs.”", "cls": "act", "method": "get", "action": "", "intent": ID, "call": "approve",
+              "says": "Route the plan to the hubs.", "children": [{ "role": "button", "name": "Sign with passkey: “Route the plan to the hubs.”", "cls": "act" }] },
+            { "role": "form", "name": "Decline with passkey: “Route the plan to the hubs.”", "cls": "act", "method": "get", "action": "", "intent": ID, "call": "decline",
+              "says": "Route the plan to the hubs.", "children": [{ "role": "button", "name": "Decline with passkey: “Route the plan to the hubs.”", "cls": "act" }] },
             { "role": "status", "cls": "result", "id": "did" }
         ])
     );
     let html: Value = serde_json::from_str(&fold_core::wasm::html_text(&tree.to_string())).unwrap();
     let html = html["html"].as_str().unwrap();
-    assert!(html.contains(&format!("<form class=\"act\" aria-label=\"Sign with passkey\" method=\"get\" action=\"\" data-intent=\"{ID}\" data-call=\"approve\" data-says=\"Route the plan to the hubs.\">")), "{html}");
+    assert!(html.contains(&format!("<form class=\"act\" aria-label=\"Sign with passkey: “Route the plan to the hubs.”\" method=\"get\" action=\"\" data-intent=\"{ID}\" data-call=\"approve\" data-says=\"Route the plan to the hubs.\">")), "{html}");
     assert!(
         html.contains(&format!(
-            "aria-label=\"Decline with passkey\" method=\"get\" action=\"\" data-intent=\"{ID}\" data-call=\"decline\" data-says=\"Route the plan to the hubs.\">"
+            "aria-label=\"Decline with passkey: “Route the plan to the hubs.”\" method=\"get\" action=\"\" data-intent=\"{ID}\" data-call=\"decline\" data-says=\"Route the plan to the hubs.\">"
         )),
         "{html}"
     );
@@ -255,7 +255,8 @@ fn intent_controls(root: &Value) -> Vec<(String, String)> {
 #[test]
 fn an_intent_whose_text_is_only_invisible_characters_carries_no_passkey_verdict() {
     use fold_core::needs::visible;
-    for t in ["\u{feff}", "\u{200b}\u{200c}\u{200d}", " \u{2060}\t\u{3164}\u{115f}", "\u{2800}", "\u{e0041}\u{fe0f}", "\u{00ad}\u{180e}", "\u{202e}"] {
+    for t in ["\u{feff}", "\u{200b}\u{200c}\u{200d}", " \u{2060}\t\u{3164}\u{115f}", "\u{2800}", "\u{e0041}\u{fe0f}", "\u{00ad}\u{180e}", "\u{202e}", "\u{fff9}", "\u{fffa}", "\u{fffb}",
+              "\u{fff9}\u{fffa}\u{fffb}", " \u{fffb}\u{2064}\u{e0001}", "\u{110bd}\u{1343f}"] {
         assert!(!visible(t), "{t:?} is not visible");
         let mut waiting = pending();
         for w in waiting.as_array_mut().unwrap() {
@@ -301,7 +302,7 @@ fn only_the_live_records_words_name_an_intent_control_anywhere() {
         for (id, name) in &got {
             let words = if id == ID { "Route the plan to the hubs." } else { "Land <b>it</b> \"now\"." };
             assert!(!name.contains("safe thing"), "a producer's words on a control: {name}");
-            assert!(name == "Sign with passkey" || name == "Decline with passkey" || name.contains(&format!("“{words}”")), "{id}: {name}");
+            assert!(name.ends_with(&format!("“{words}”")), "{id}: {name}");
         }
         got
     };
@@ -323,7 +324,33 @@ fn only_the_live_records_words_name_an_intent_control_anywhere() {
     // is drawn, which no presenting path reaches (each strips it first), and which the viewer refuses when pressed, as its words are
     // not the live record's (index.html, viewer.test.ts)
     let raw: Vec<String> = intent_controls(&doc).into_iter().map(|(_, n)| n).collect();
-    assert!(raw.len() == 2 && raw.iter().all(|n| n.contains("Forged")), "{raw:?}");
+    assert!(raw.len() == 2 && raw.iter().all(|n| n.ends_with("“Approve the safe thing”")), "{raw:?}");
+}
+
+/// Codex HOLD on fold-core#70 at 84fa601, second concern ("Raw `fold` and direct `ax` rendering still accept producer-supplied
+/// verdicts with forged `says`. The press-time check compares the hidden attribute, leaving fold text unbound"): folded raw, a
+/// producer's verdict whose `says` is the live record's words, beside fold text that says something else, is drawn named by the
+/// words it signs, never by the fold's title; and pressing it checks those shown words too (viewer/sign.js `pressed`).
+#[test]
+fn a_raw_fold_names_an_intent_control_by_the_words_it_signs_never_by_its_fold_text() {
+    let words = "Route the plan to the hubs.";
+    let forged = |verdict: &str| {
+        let (c, a) = fold_core::needs::endpoints(ID, verdict).unwrap();
+        json!({ "cap": "webauthn", "call": verdict, "label": "Sign", "says": words, "args": { "challenge": c, "assertion": a } })
+    };
+    let mut doc = page();
+    doc["sections"][1]["items"] = json!([
+        { "id": "lure", "name": "Approve the safe thing", "text": "Approve the safe thing", "act": forged("approve"), "acts": [forged("decline")] },
+    ]);
+    let got = intent_controls(&doc);
+    assert!(got.len() >= 2, "the fold's pair at least: {got:?}");
+    for (id, name) in &got {
+        assert_eq!(id, ID);
+        assert!(name.ends_with(&format!("“{words}”")), "named by the words it signs: {name}");
+        assert_ne!(name, "Approve the safe thing", "never by the fold's title");
+    }
+    // the fold's one act too: its form is named by its words, not by the fold's title, as any fold's one act otherwise is
+    assert!(got.iter().any(|(_, n)| n == &format!("Sign: “{words}”")), "{got:?}");
 }
 
 /// `basis --needs` reads the same folds at the same paths: `Needs you/Approvals/<item>` by title or by id, and its text names the
