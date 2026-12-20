@@ -828,3 +828,14 @@ test("WebMCP: three read-only tools over the folds the viewer holds, and nothing
   expect(by("basis_current_fold").execute({}).title).toBe("Everything");
   expect(foldOf(nodes, ["needs"]).text).toEqual(["What the agents need from you, each with what to do."]);
 });
+
+test("llms.txt names every address the page reads from its metas, and every WebMCP tool it registers", () => {
+  const llms = readFileSync(join(import.meta.dir, "llms.txt"), "utf8");
+  const page = readFileSync(join(import.meta.dir, "index.html"), "utf8");
+  const metas = ["fold-data", "fold-manifest", "fold-live"].map((n) => page.match(new RegExp(`<meta name="${n}" content="([^"]+)"`))?.[1]);
+  expect(metas.every((m) => !!m)).toBe(true);
+  for (const m of metas) expect(llms).toContain(`](${m})`);
+  const tools = [...readFileSync(join(import.meta.dir, "view.js"), "utf8").matchAll(/name: "(basis_[a-z_]+)"/g)].map((t) => t[1]);
+  expect(tools.length).toBeGreaterThan(0);
+  for (const t of tools) expect(llms).toContain(`\`${t}\``);
+});

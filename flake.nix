@@ -46,6 +46,8 @@
           # whose shell cache is named by the digest of every other file here, so each build replaces the last one's copy
           cp ${self}/viewer/manifest.webmanifest ${self}/viewer/favicon.svg ${self}/viewer/apple-touch-icon.png \
             ${self}/viewer/icon-192.png ${self}/viewer/icon-512.png ${self}/viewer/icon-maskable-512.png $out/
+          # what an agent reads here without a browser (WORKLIST-sites-agent-reach-2026-12-20: JSON status or llms.txt, and a sitemap)
+          cp ${self}/viewer/llms.txt $out/
           v=$(cd $out && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)
           substitute ${self}/viewer/sw.js $out/sw.js --replace-fail @VERSION@ "$v"
         '';
