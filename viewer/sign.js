@@ -14,6 +14,9 @@
  * default-ignorable code points (U+FEFF, U+200B, U+2060, the Hangul fillers) or U+2800 (src/needs.rs `visible`: the same test).
  * Nothing is signed on words nobody can read (Codex HOLD on fold-core#70 at 84fa601: U+FFF9–U+FFFB passed). */
 export const visible = (t) => typeof t === "string" && /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800\u{16FE4}\u{1D159}]/u.test(t);
+/** Whether `t` is a seat title as chitin's proto.ts `Title` takes one (src/needs.rs `seat_ok`: the same test). A record's `to` is
+ * drawn in its controls' names, so it may carry no bidi control, quote or space (Codex REFUSE on fold-core#70 at d7ab94d). */
+export const seatOk = (t) => typeof t === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(t);
 /** Each verdict's control label (src/needs.rs `VERDICTS`: the same table). */
 export const LABELS = { approve: "Sign with passkey", decline: "Decline with passkey" };
 /** The one name a control for verdict `call` on a record going `to` a seat with words `text` has (src/needs.rs `control_name`). */
@@ -29,7 +32,7 @@ export const controlName = (call, to, text) => `${LABELS[call]}: To ${to}: \u201
 export function pressed(id, call, says, waiting, name) {
   const w = (Array.isArray(waiting) ? waiting : []).find((x) => x?.id === id);
   if (!w) return { said: "Nothing was signed: this isn't waiting for you now." };
-  if (typeof w.text !== "string" || !visible(w.text) || typeof w.to !== "string" || !visible(w.to)) return { said: "Nothing was signed: it has no words to sign." };
+  if (typeof w.text !== "string" || !visible(w.text) || !seatOk(w.to)) return { said: "Nothing was signed: it has no words to sign." };
   if (!Object.hasOwn(LABELS, call) || says !== w.text || name !== controlName(call, w.to, w.text)) {
     return { said: `Nothing was signed: that control does not name this intent's decision. It is \u201c${w.text}\u201d, to ${w.to}.` };
   }

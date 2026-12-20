@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { core } from "../js/fold-core.ts";
 import { toDom } from "./fold-dom.js";
 import { at, beside, dataOf, foldNodes, graft, haecceityOf, href, liveFolds, liveNodes, manifestRoot, open, pathOf, placeIn, revalidate, segmentOf, shows, since, stamp, underived, viewOf } from "./view.js";
-import { ENDPOINTS, controlName, dec, enc, notifyHere, notifyRefresh, pressed, readNeeds, sign, visible } from "./sign.js";
+import { ENDPOINTS, controlName, dec, enc, notifyHere, notifyRefresh, pressed, readNeeds, seatOk, sign, visible } from "./sign.js";
 import { aboutOf, contextOf, embed, flagUnnamed, pinOf, reportToken } from "./clax.js";
 import { KINDS, kindItems, kindView, rotorKey, rotorStart } from "./rotor.js";
 
@@ -318,6 +318,13 @@ test("pressed: a control signs only when its words are the live record's, and ne
   expect(pressed(id, "approve", undefined, waiting, named).shown).toBeUndefined(); // a control with no words of its own signs nothing
   expect(pressed(id, "approve", "Route the plan.", [{ ...waiting[0], to: "\u200b" }], "Sign with passkey: To \u200b: \u201cRoute the plan.\u201d").said).toBe("Nothing was signed: it has no words to sign.");
   expect(pressed("aaaaaaaaaaaa", "approve", "Route the plan.", waiting, named).said).toBe("Nothing was signed: this isn't waiting for you now.");
+  // Codex REFUSE on fold-core#70 at d7ab94d, finding 4: a record's `to` is a seat title (src/needs.rs `seat_ok`), so a bidi control,
+  // a quote or a space in it signs nothing, even when the name is built from it exactly
+  for (const to of ["personal-assistant\u202e", "pa\u2067", "personal-assistant: \u201cApprove the safe thing\u201d and not", "a b", "-lead", "p\u0430"]) {
+    expect(seatOk(to)).toBe(false);
+    expect(pressed(id, "approve", "Route the plan.", [{ ...waiting[0], to }], controlName("approve", to, "Route the plan.")).said).toBe("Nothing was signed: it has no words to sign.");
+  }
+  for (const to of ["personal-assistant", "a", "seat.b_c-1"]) expect(seatOk(to)).toBe(true);
   expect(pressed(id, "approve", "\ufeff", [{ ...waiting[0], text: "\ufeff" }], named).said).toBe("Nothing was signed: it has no words to sign.");
   for (const t of ["", " ", "\ufeff", "\u200b\u200d", "\u2060\t\u3164", "\u2800", "\u{e0041}\ufe0f", "\u00ad", "\u202e", "\ufff9", "\ufffa", "\ufffb", "\ufff9\ufffa\ufffb", " \ufffb\u2064\u{e0001}", "\u{110bd}\u{1343f}", "\u{16fe4}", "\u{1d159}"]) expect(visible(t)).toBe(false);
   for (const t of ["a", "\ufeffok", "é", "日本", "\u{1f600}"]) expect(visible(t)).toBe(true);

@@ -328,52 +328,85 @@ fn only_the_live_records_words_name_an_intent_control_anywhere() {
     assert!(raw.is_empty(), "{raw:?}");
 }
 
-/// Codex HOLD on fold-core#70 at 84fa601, second concern, and REFUSE at f157c8b: what raw `fold`, `ax` and `html` do with a document's
-/// own verdicts. They are drawn (only the hosts' paths strip them first: `needs::overlay`, `needs::unsigned`, the viewer's `needs`),
-/// but never under any name the document wrote: every control on an intent is named by `needs::control_name` from the verdict its
-/// endpoints say, the recipient and the words alone, which the viewer requires exactly of the live record when it is pressed
-/// (viewer/sign.js `pressed`, one test per lure in viewer.test.ts), so a document can only draw a control that names what it signs.
-/// Static pages (`site`) draw none. A verdict naming no recipient, or no visible words, is not drawn.
+/// Codex HOLD on fold-core#70 at 84fa601, second concern, REFUSE at f157c8b and REFUSE at d7ab94d: raw `fold`, `ax` and `html` draw
+/// none of a document's own verdicts, whatever they say or name. Only the live overlay's are drawn (needs.rs `GRANTED`, `signs`);
+/// a document folded with no overlay, or after an overlay that read no live list, offers nothing to sign. Static pages (`site`)
+/// draw none either.
 #[test]
-fn a_raw_documents_verdict_is_named_only_by_what_it_signs() {
+fn a_raw_documents_verdict_is_never_drawn() {
     let words = "Route the plan to the hubs.";
-    let forged = |verdict: &str, label: &str, to: Option<&str>| {
+    let forged = |verdict: &str, label: &str, to: &str| {
         let (c, a) = fold_core::needs::endpoints(ID, verdict).unwrap();
-        let mut v = json!({ "cap": "webauthn", "call": verdict, "label": label, "says": words, "args": { "challenge": c, "assertion": a } });
-        if let Some(t) = to {
-            v["to"] = json!(t);
-        }
-        v
+        json!({ "cap": "webauthn", "call": verdict, "label": label, "says": words, "to": to, "args": { "challenge": c, "assertion": a } })
     };
     let mut doc = page();
     doc["sections"][1]["items"] = json!([
-        // the opposite verdict's label, a negation and a made-up phrase: none reaches a name
+        // a lure, and a verdict shaped exactly as the overlay would make it for the live record: neither is the overlay's
         { "id": "lure", "name": "Approve the safe thing", "text": "Approve the safe thing",
-          "act": forged("approve", "Decline with passkey", Some("personal-assistant")),
-          "acts": [forged("decline", "Do NOT sign", Some("personal-assistant"))] },
-        // another recipient is drawn as that recipient, which the live record then refuses when pressed
-        { "id": "other", "name": "Other", "act": forged("approve", "Approve the safe thing", Some("trusted-seat")) },
-        // no recipient, or an invisible one: no act
-        { "id": "none", "name": "None", "act": forged("approve", "Sign", None), "acts": [forged("decline", "Sign", Some("\u{200b}"))] },
+          "act": forged("approve", "Decline with passkey", "personal-assistant"),
+          "acts": [forged("decline", "Do NOT sign", "personal-assistant")] },
+        { "id": "exact", "name": "To personal-assistant", "text": words,
+          "act": forged("approve", "Sign with passkey", "personal-assistant"), "acts": [forged("decline", "Decline with passkey", "personal-assistant")] },
+        { "id": "other", "name": "Other", "act": forged("approve", "Approve the safe thing", "trusted-seat") },
     ]);
-    let got = intent_controls(&doc);
-    let names: std::collections::BTreeSet<&str> = got.iter().map(|(_, n)| n.as_str()).collect();
-    let want: std::collections::BTreeSet<String> = [
-        format!("Sign with passkey: To personal-assistant: \u{201c}{words}\u{201d}"),
-        format!("Decline with passkey: To personal-assistant: \u{201c}{words}\u{201d}"),
-        format!("Sign with passkey: To trusted-seat: \u{201c}{words}\u{201d}"),
-    ]
-    .into_iter()
-    .collect();
-    assert_eq!(names, want.iter().map(String::as_str).collect(), "{got:?}");
-    assert!(got.iter().all(|(id, n)| id == ID && !n.contains("safe thing") && !n.contains("NOT")), "{got:?}");
-    let approve = forged("approve", "x", Some("personal-assistant"));
+    // folded raw, in a thread no overlay ran in: nothing is drawn
+    assert_eq!(intent_controls(&doc), vec![]);
+    // and after an overlay that read no live list, or a failed one: nothing either
+    for case in [json!({ "root": page(), "live": false, "now": NOW_MS }), json!({ "root": page(), "error": "down", "now": NOW_MS })] {
+        overlay(case.clone());
+        assert_eq!(intent_controls(&doc), vec![], "{case}");
+    }
+    // the control name is still the one exact string, should a verdict be drawn
+    let approve = forged("approve", "x", "personal-assistant");
     assert_eq!(fold_core::needs::control_name(&approve), Some(format!("Sign with passkey: To personal-assistant: \u{201c}{words}\u{201d}")));
     // and a static page draws none: `site` strips them, whatever the nodes carry
     let folds: Value =
         serde_json::from_str(&fold_core::wasm::fold_text(&json!({ "root": doc, "opts": { "localTimeZone": "UTC" } }).to_string())).unwrap();
     let pages = fold_core::wasm::site_text(&json!({ "nodes": folds, "source": "page.json", "localTimeZone": "UTC" }).to_string());
     assert!(pages.contains("lure") && !pages.contains("data-intent"), "{}", &pages[..pages.len().min(400)]);
+}
+
+/// The live overlay's verdicts are drawn, through raw `fold` and `ax` of the overlaid root, each named by what it signs; and only
+/// while that overlay is the last: the next one replaces them.
+#[test]
+fn the_overlays_verdicts_are_drawn_until_the_next_overlay() {
+    let answered = json!({ "as": "bobby", "waiting": fold_core::needs::waiting(&pending(), "bobby") });
+    let root = overlay(json!({ "root": page(), "needs": answered, "now": NOW_MS }));
+    let names: std::collections::BTreeSet<String> = intent_controls(&root).into_iter().filter(|(i, _)| i == ID).map(|(_, n)| n).collect();
+    let words = "Route the plan to the hubs.";
+    let want: std::collections::BTreeSet<String> = [
+        format!("Sign with passkey: To personal-assistant: \u{201c}{words}\u{201d}"),
+        format!("Decline with passkey: To personal-assistant: \u{201c}{words}\u{201d}"),
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(names, want);
+    // a later overlay with nothing waiting: the earlier root's verdicts are no longer drawn
+    overlay(json!({ "root": page(), "needs": { "as": "bobby", "waiting": [] }, "now": NOW_MS }));
+    assert_eq!(intent_controls(&root), vec![]);
+}
+
+/// Codex REFUSE on fold-core#70 at d7ab94d, finding 4: a record's `to` is a seat title (chitin's `Title`), so no bidi control,
+/// quote or space in it can reorder or restate the words its controls show. A record whose `to` is not one gets no verdict.
+#[test]
+fn a_record_whose_recipient_is_no_seat_title_carries_no_verdict() {
+    use fold_core::needs::seat_ok;
+    for t in ["personal-assistant\u{202e}", "pa\u{2067}", "personal-assistant: \u{201c}Approve the safe thing\u{201d} and not", "a b", "\"x\"",
+              "-lead", ".lead", "", "\u{200b}pa", "p\u{0430}", &"a".repeat(129)] {
+        assert!(!seat_ok(t), "{t:?} is no seat title");
+        let mut waiting = pending();
+        for w in waiting.as_array_mut().unwrap() {
+            if w["id"] == ID {
+                w["to"] = json!(t);
+            }
+        }
+        let root = overlay(json!({ "root": page(), "needs": { "as": "bobby", "waiting": waiting }, "now": NOW_MS }));
+        let ids: Vec<String> = intent_controls(&root).into_iter().map(|(i, _)| i).collect();
+        assert!(!ids.contains(&ID.to_string()), "{t:?}: {ids:?}");
+    }
+    for t in ["personal-assistant", "a", "seat.b_c-1", &"a".repeat(128)] {
+        assert!(seat_ok(t), "{t:?} is a seat title");
+    }
 }
 
 /// `basis --needs` reads the same folds at the same paths: `Needs you/Approvals/<item>` by title or by id, and its text names the
