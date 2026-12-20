@@ -289,7 +289,9 @@ pub(crate) fn sealed(id: &str, verdict: &str, to: &str, says: &str, seal: &str) 
 }
 
 /// Whether verdict `act` carries this instance's seal over its own intent, verdict, `to` and `says`: a seal missing, forged, or
-/// copied from another verdict is none.
+/// copied from another verdict is none. A seal binds the content (intent, verdict, `to`, `says`), not the position or count: an
+/// unchanged copy of a live verdict in the same instance verifies, and can sign only what the live call offered (Consolidator ruling
+/// on fold-core#70 at 6fdf277: accepted; drawing each seal once per render is follow-up 6).
 pub fn seal_ok(act: &Value) -> bool {
     let Some((id, verdict)) = intent_of(act) else { return false };
     match (text(act, "to"), text(act, "says"), text(act, "seal")) {
