@@ -1,0 +1,21 @@
+# Basis
+
+> Basis is a fold viewer. It holds no data of its own: it fetches one JSON document and folds it in the browser. Every address below is on this host, and an agent can read each one without a browser.
+
+The page itself (`/`) is a script; read the data below rather than the page. Every read is GET and changes nothing.
+
+## Data
+
+- [Page document](/fold-data/fleet/page.json): the folded document Basis shows, as JSON (the viewer's `fold-data` meta)
+- [Manifest](/fold-data/fleet/everything.jsonld): the folds and what each is made from, as JSON-LD (the `fold-manifest` meta)
+- [Sites](/fold-data/fleet/sites.json): every tailnet service and what it lacks for agents, as JSON
+- [Sitemap](/sitemap.xml): a sitemap index of the tailnet's sitemaps
+
+## Live
+
+- [Live](/live): a server-sent event stream the page listens on (the `fold-live` meta)
+- [Needs you](/needs.json): what waits for a signature, as JSON. Only the one login this server acts for may read it, same-origin; everyone else gets 403
+
+## In a browser
+
+- WebMCP: the page registers three read-only tools, `basis_list_folds`, `basis_read_fold` (a fold by the path after `#/`, for example `needs`) and `basis_current_fold`
