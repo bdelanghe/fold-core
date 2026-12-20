@@ -212,6 +212,29 @@ fn act_form(node: &Value, act: &Value, path: &[String], key: &str, one: bool) ->
     ])
 }
 
+/// A row's own passkey verdicts (lib.rs `Kid::acts`: Approve and Decline on the intent the row is), as the same forms its fold
+/// shows ([`act_form`]: `data-intent` and `data-call`, taken by the viewer's script, sign.js), so the row signs or declines where
+/// it is listed, with no step into the fold first (Bobby 2026-12-20, Basis Needs you: "action should always be embedded"). Each is
+/// named by its label and the row's title ("Sign with passkey: To <seat>"), since a list holds one pair per row. Only an intent's
+/// own verdicts: any other act stays in its fold.
+fn row_acts(kid: &Value, path: &[String], id: &str) -> Vec<Value> {
+    let mut at = path.to_vec();
+    at.push(id.to_string());
+    let title = js::string(get(kid, "title"));
+    concat(get(kid, "acts"))
+        .into_iter()
+        .filter(|a| crate::needs::intent_of(a).is_some())
+        .map(|mut a| {
+            let key = js::string(get(&a, "call")).trim().to_string();
+            let label = format!("{}: {title}", js::string(get(&a, "label")));
+            if let Some(m) = a.as_object_mut() {
+                m.insert("label".into(), label.into());
+            }
+            act_form(kid, &a, &at, &key, false)
+        })
+        .collect()
+}
+
 /// The id of a fold's one status line, where `fold serve` says what an act did (S2 brief §2-3).
 pub const STATUS_ID: &str = "did";
 
@@ -322,12 +345,19 @@ pub fn ax_of(node: Option<&Value>, path: &[String], href: Href, mode: &str, cloc
             href(&p, mode).into()
         });
         let enter = format!("⏎ go in to {}", js::string(get(k, "title")));
-        json!({ "role": "listitem", "index": i, "cls": "obj", "children": [
-            { "role": "decoration", "cls": "n", "name": (i + 1).to_string() },
-            obj(vec![("role", Some("link".into())), ("name", get(k, "title").cloned()), ("href", Some(to)), ("description", get(k, "hint").cloned())]),
-            { "role": "decoration", "cls": "go", "name": "›" },
-            { "role": "decoration", "cls": "enter", "name": enter },
-        ] })
+        let mut row = vec![
+            json!({ "role": "decoration", "cls": "n", "name": (i + 1).to_string() }),
+            obj(vec![
+                ("role", Some("link".into())),
+                ("name", get(k, "title").cloned()),
+                ("href", Some(to)),
+                ("description", get(k, "hint").cloned()),
+            ]),
+            json!({ "role": "decoration", "cls": "go", "name": "›" }),
+            json!({ "role": "decoration", "cls": "enter", "name": enter }),
+        ];
+        row.extend(row_acts(k, path, &id));
+        json!({ "role": "listitem", "index": i, "cls": "obj", "children": row })
     });
 
     let list_name = format!("{}{}", if slides { "Points of " } else { "" }, js::string(title.as_ref()));

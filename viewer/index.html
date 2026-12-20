@@ -208,7 +208,8 @@ function render(focus) {
   // Clax says the fold in view: reopened with its haecceity and its rows' (clax.js embed), never left on the last fold.
   if (clax?.mounted && v.path.join("/") !== claxAt) { claxAt = v.path.join("/"); clax.reopen(); }
   document.title = node?.title ?? "Basis";
-  for (const li of rows()) li.addEventListener("click", e => { if (e.target.tagName !== "A") li.querySelector("a").click(); });
+  // a row's own passkey forms (src/ax.rs row_acts) do their own thing: a press on them never also goes into the row
+  for (const li of rows()) li.addEventListener("click", e => { if (e.target.tagName !== "A" && !e.target.closest?.("form")) li.querySelector("a").click(); });
   // a kind's row back to the fold it was entered from names the location already, so no hashchange comes: it leaves the kind here
   if (rot.kind) for (const a of main.querySelectorAll("ol.rows a[href^='#']")) a.addEventListener("click", e => {
     if (docId(pathOf(a.getAttribute("href"))) !== docId(pathOf(location.hash))) return;

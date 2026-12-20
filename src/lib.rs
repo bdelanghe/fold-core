@@ -65,6 +65,18 @@ pub struct Kid {
     pub hint: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub href: Option<String>,
+    /// The passkey verdicts on the intent this row is (src/needs.rs `intent_of`: Approve, Decline), in the item's act order, so its
+    /// row in the parent's list carries them as well as its own fold (Bobby 2026-12-20: "action should always be embedded"). Only
+    /// those acts: any other act is the fold's alone. Absent when the row is no intent's.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub acts: Option<Vec<Value>>,
+}
+
+/// The intent verdicts among a source item's `act` and `acts`, for its row ([`Kid::acts`]); None when it has none.
+fn intent_acts(k: &Value) -> Option<Vec<Value>> {
+    let all = get(k, "act").into_iter().chain(get(k, "acts").and_then(Value::as_array).into_iter().flatten());
+    let signs: Vec<Value> = all.filter(|a| needs::intent_of(a).is_some()).cloned().collect();
+    (!signs.is_empty()).then_some(signs)
 }
 
 /// The fold before or after one in a presenting subtree's reading order.
@@ -385,7 +397,7 @@ impl Folder<'_> {
             let more = if path.is_empty() { "More of this page".to_string() } else { format!("More in {}", n.borrow().title) };
             let mut seen = HashSet::new();
             let names: Vec<String> = rest.iter().map(|k| label(k)).filter(|l| seen.insert(l.clone())).collect();
-            n.borrow_mut().kids.push(Kid { id: "more".into(), title: more.clone(), hint: Some(clip(&names.join(", "), 120)), href: None });
+            n.borrow_mut().kids.push(Kid { id: "more".into(), title: more.clone(), hint: Some(clip(&names.join(", "), 120)), href: None, acts: None });
             let mp = with(path, "more");
             let m = self.put(&mp, Node { title: more.clone(), trail: trail.clone(), ..Default::default() });
             self.chunk(&m, rest, &mp, with(&trail, &more));
@@ -404,7 +416,7 @@ impl Folder<'_> {
                 // Whole labels, never cut to a few words with "…": a run's name is what a screen reader says for it, and a cut name
                 // ("Push and deploy… – orthrus has not…") says nothing (Bobby 2026-12-12, Basis Needs you).
                 let title = format!("{} – {}", label(run[0]), label(run[run.len() - 1]));
-                n.borrow_mut().kids.push(Kid { id: id.clone(), title: title.clone(), hint: None, href: None });
+                n.borrow_mut().kids.push(Kid { id: id.clone(), title: title.clone(), hint: None, href: None, acts: None });
                 let mp = with(path, &id);
                 let m = self.put(&mp, Node { title: title.clone(), trail: trail.clone(), ..Default::default() });
                 self.chunk(&m, run, &mp, with(&trail, &title));
@@ -455,12 +467,12 @@ impl Folder<'_> {
             if let (Some(me), Some(href)) = (&self.opts.self_id, &href) {
                 if js::self_link(me, href) {
                     let title = format!("{}: back to the top", js::drop_paren(&lab));
-                    n.borrow_mut().kids.push(Kid { id, title, hint, href: Some("#/".into()) });
+                    n.borrow_mut().kids.push(Kid { id, title, hint, href: Some("#/".into()), acts: None });
                     continue;
                 }
             }
             let hint = hint.filter(|h| *h != lab);
-            n.borrow_mut().kids.push(Kid { id: id.clone(), title: lab, hint, href: None });
+            n.borrow_mut().kids.push(Kid { id: id.clone(), title: lab, hint, href: None, acts: intent_acts(k) });
             self.walk(k, &with(path, &id), trail.clone());
         }
     }

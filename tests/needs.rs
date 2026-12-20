@@ -149,6 +149,46 @@ fn a_live_item_is_a_fold_with_two_passkey_verdicts() {
     );
 }
 
+/// The item's row in the Approvals list carries the same two verdicts as its fold, each named by its label and the row's title, so a
+/// row signs or declines where it is listed (Bobby 2026-12-20: "action should always be embedded"). Only the intent's verdicts ride on
+/// a row, and only on its own.
+#[test]
+fn an_approvals_row_carries_its_two_passkey_verdicts() {
+    let root = overlay(json!({ "root": page(), "needs": { "as": "bobby", "waiting": pending() }, "now": NOW_MS }));
+    let folds: Value =
+        serde_json::from_str(&fold_core::wasm::fold_text(&json!({ "root": root, "opts": { "localTimeZone": "UTC" } }).to_string()))
+            .unwrap();
+    let node = |id: &str| folds.as_array().unwrap().iter().find(|p| p[0] == id).unwrap()[1].clone();
+    let list = node("needs~approvals");
+    let kid = list["kids"].as_array().unwrap().iter().find(|k| k["id"] == "needs-sign-0123456789ab").unwrap();
+    let verdicts: Vec<&str> = kid["acts"].as_array().unwrap().iter().map(|a| a["call"].as_str().unwrap()).collect();
+    assert_eq!(verdicts, ["approve", "decline"]);
+    let tree: Value = serde_json::from_str(&fold_core::wasm::ax_text(
+        &json!({ "node": list, "path": ["needs", "approvals"], "mode": "folds", "href": "viewer", "localTimeZone": "UTC" }).to_string(),
+    ))
+    .unwrap();
+    let rows = tree["children"].as_array().unwrap().iter().find(|c| c["role"] == "list").unwrap()["children"].as_array().unwrap().clone();
+    let row = rows.iter().find(|r| r["cls"] == "obj" && r["children"][1]["href"] == "#/needs/approvals/needs-sign-0123456789ab").unwrap();
+    let forms: Vec<&Value> = row["children"].as_array().unwrap().iter().filter(|c| c["role"] == "form").collect();
+    let title = kid["title"].as_str().unwrap();
+    assert_eq!(
+        forms,
+        [
+            &json!({ "role": "form", "name": format!("Sign with passkey: {title}"), "cls": "act", "method": "get", "action": "", "intent": ID,
+              "call": "approve", "children": [{ "role": "button", "name": format!("Sign with passkey: {title}"), "cls": "act" }] }),
+            &json!({ "role": "form", "name": format!("Decline with passkey: {title}"), "cls": "act", "method": "get", "action": "", "intent": ID,
+              "call": "decline", "children": [{ "role": "button", "name": format!("Decline with passkey: {title}"), "cls": "act" }] }),
+        ]
+    );
+    // a row that is no intent's (the producer's ask) has no form; its acts stay in its own fold
+    let others = node("needs")["kids"].as_array().unwrap().iter().filter(|k| k["id"] != "approvals").all(|k| k.get("acts").is_none());
+    assert!(others, "{}", node("needs")["kids"]);
+    let html: Value = serde_json::from_str(&fold_core::wasm::html_text(&tree.to_string())).unwrap();
+    let html = html["html"].as_str().unwrap();
+    assert!(html.contains(&format!("data-intent=\"{ID}\" data-call=\"approve\">")), "{html}");
+    assert!(html.contains(&format!("data-intent=\"{ID}\" data-call=\"decline\">")), "{html}");
+}
+
 /// `basis --needs` reads the same folds at the same paths: `Needs you/Approvals/<item>` by title or by id, and its text names the
 /// two acts (goldens/needs/basis.txt).
 #[test]
