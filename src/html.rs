@@ -87,6 +87,26 @@ impl El {
     }
 }
 
+/// Whether `ax` is a form for a verdict on an intent (it has any of ax.rs act_form's `intent`, `call`, `says`, `to` or `seal`) that
+/// this instance did not seal: its seal missing, forged or another verdict's, or its name or its button's not the one name its
+/// verdict, recipient and words make (needs.rs `control_name`). Such a form is not drawn: a tree handed in from outside offers no
+/// verdict (Consolidator ruling on fold-core#70 at 4019b92: the seal). A sealed one is drawn with neither its `to` nor its seal.
+fn unsealed(ax: &Value) -> bool {
+    if role(ax) != "form" || !["intent", "call", "says", "to", "seal"].iter().any(|k| get(ax, k).is_some_and(|v| !v.is_null())) {
+        return false;
+    }
+    let s = |k: &str| get(ax, k).and_then(Value::as_str);
+    let (Some(id), Some(call), Some(to), Some(says), Some(seal)) = (s("intent"), s("call"), s("to"), s("says"), s("seal")) else {
+        return true;
+    };
+    let Some((c, a)) = crate::needs::endpoints(id, call) else { return true };
+    let act = serde_json::json!({ "cap": "webauthn", "call": call, "args": { "challenge": c, "assertion": a }, "to": to, "says": says });
+    let Some(want) = crate::needs::control_name(&act) else { return true };
+    let named = |v: &Value| get(v, "name").and_then(Value::as_str) == Some(want.as_str());
+    let buttons = children(ax).iter().all(|b| role(b) != "button" || named(b));
+    !(crate::needs::sealed(id, call, to, says, seal) && named(ax) && buttons)
+}
+
 /// One node and what its parent appends after it (a link's hint).
 fn node(ax: &Value, n: &mut usize, row: Option<&str>) -> Result<(El, Option<String>), String> {
     let r = role(ax);
@@ -95,8 +115,9 @@ fn node(ax: &Value, n: &mut usize, row: Option<&str>) -> Result<(El, Option<Stri
     if NEEDS_NAME.contains(&r.as_str()) && name.as_deref().unwrap_or("").trim().is_empty() {
         return Err(format!("fold-ax: a {r} needs a name"));
     }
-    let kids = children(ax);
-    let roles: Vec<String> = kids.iter().map(role).collect();
+    // a verdict's form this instance did not seal is not drawn ([`unsealed`])
+    let kids: Vec<&Value> = children(ax).iter().filter(|c| !unsealed(c)).collect();
+    let roles: Vec<String> = kids.iter().map(|c| role(c)).collect();
     if r == "main" {
         let shape: Vec<&str> = roles.iter().map(String::as_str).filter(|x| *x != "navigation").collect();
         if shape != ["heading", "list"] || roles.iter().any(|x| !MAIN_ROLES.contains(&x.as_str())) {
@@ -146,6 +167,10 @@ fn node(ax: &Value, n: &mut usize, row: Option<&str>) -> Result<(El, Option<Stri
         if let (Some(i), Some(c)) = (get(ax, "intent").and_then(Value::as_str), get(ax, "call").and_then(Value::as_str)) {
             e.attrs.push(("data-intent", i.to_string()));
             e.attrs.push(("data-call", c.to_string()));
+            // the words it signs, as shown: checked against the live record when it is pressed (index.html)
+            if let Some(w) = get(ax, "says").and_then(Value::as_str) {
+                e.attrs.push(("data-says", w.to_string()));
+            }
         }
         // a notification act (ax.rs act_form): its call
         if let Some(p) = get(ax, "push").and_then(Value::as_str) {
@@ -218,6 +243,9 @@ fn node(ax: &Value, n: &mut usize, row: Option<&str>) -> Result<(El, Option<Stri
 
 /// One fold's tree as its HTML, or why toDom would refuse it.
 pub fn html(ax: &Value) -> Result<String, String> {
+    if unsealed(ax) {
+        return Err("fold-ax: a verdict's form this instance did not seal is not drawn".into());
+    }
     let (e, hint) = node(ax, &mut 0, None)?;
     Ok(e.write() + &hint.unwrap_or_default())
 }

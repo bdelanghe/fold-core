@@ -141,6 +141,10 @@ pub fn acts_of(node: &Value) -> Vec<(String, Value)> {
         .into_iter()
         .flatten()
         .chain(concat(get(node, "acts")).into_iter().filter(|a| truthy(Some(a))))
+        // a verdict on an intent without visible words to sign is no act (Codex HOLD on fold-core#70 at 596fce0: "Generic item
+        // folds can retain passkey controls without decision text"): in no fold, row or page (needs.rs `signs`); nor one without
+        // this instance's seal, which only the live call puts on (Consolidator ruling on fold-core#70 at 4019b92: the seal)
+        .filter(|a| crate::needs::intent_of(a).is_none() || crate::needs::signs(a))
         .collect();
     let own = |a: &Value| present(get(a, "id")).map_or_else(|| js::string(get(a, "call")), |v| js::string(Some(v))).trim().to_string();
     let keys: Vec<String> = all.iter().map(own).collect();
@@ -168,11 +172,21 @@ pub const TOKEN_FIELD: &str = "token";
 /// Notifications on this device (`push`/`subscribe`, `push`/`unsubscribe`: src/needs.rs `PUSH_ACTS`, BRIEF addendum 2) are the
 /// script's too, as only a page can ask for a push subscription: they carry their call as `push`, and with no script do nothing.
 ///
-/// A form is named by the fold's title when it is the fold's one act, else by its own label.
+/// A form is named by the fold's title when it is the fold's one act, else by its own label; a verdict on an intent, always by its
+/// verdict, recipient and words (needs.rs `control_name`).
 fn act_form(node: &Value, act: &Value, path: &[String], key: &str, one: bool) -> Value {
-    let label = get(act, "label").cloned();
     let cap = js::string(get(act, "cap"));
     let intent = crate::needs::intent_of(act);
+    // a verdict on an intent has one name wherever it is drawn, made here from what it signs and nothing else: its verdict's label,
+    // whom it goes to and its words (needs.rs `control_name`), never the act's own label or a title beside it; the viewer requires
+    // that exact name of the live record when it is pressed (viewer/sign.js `pressed`). Codex HOLD on fold-core#70 at 84fa601 and
+    // REFUSE at f157c8b: a name that only ended with the words could be led by a lure, the other verdict or another recipient.
+    let bound = intent.as_ref().and_then(|_| crate::needs::control_name(act));
+    let says = bound.as_ref().and_then(|_| get(act, "says")).and_then(Value::as_str);
+    let label = match &bound {
+        Some(n) => Some(Value::String(n.clone())),
+        None => get(act, "label").cloned(),
+    };
     let passkey = matches!(cap.trim(), "webauthn" | "approve") && (truthy(get(node, "href")) || intent.is_some());
     let push = (cap.trim() == "push")
         .then(|| js::string(get(act, "call")))
@@ -190,7 +204,8 @@ fn act_form(node: &Value, act: &Value, path: &[String], key: &str, one: bool) ->
         }
         ("post", format!("act/{}", act_id(path, key)).into(), f)
     };
-    let name = if one { present(get(node, "title")).or(label.as_ref()).cloned() } else { label.clone() };
+    // an intent's verdict is named by its own words even as its fold's one act, never by the fold's title
+    let name = if one && says.is_none() { present(get(node, "title")).or(label.as_ref()).cloned() } else { label.clone() };
     // A typed field (src/act.rs `Input`), its text box before the button: named by its own label, posted as `args.<field>`.
     let mut kids = vec![];
     if let (false, Some(i)) = (passkey, crate::act::input_of(act)) {
@@ -206,10 +221,37 @@ fn act_form(node: &Value, act: &Value, path: &[String], key: &str, one: bool) ->
         ("action", Some(action)),
         ("intent", intent.as_ref().map(|(id, _)| id.clone().into())),
         ("call", intent.as_ref().map(|(_, call)| (*call).into())),
+        // the words this verdict signs, as shown (needs.rs `item`: the intent record's), which the viewer checks against the live
+        // record when it is pressed (index.html), so a control never signs other words than it shows
+        ("says", intent.as_ref().and_then(|_| get(act, "says")).filter(|v| v.is_string()).cloned()),
+        // whom it goes to and its seal, for html.rs to check the form again and then leave out (Consolidator ruling on fold-core#70
+        // at 4019b92: the seal): no HTML, DOM or spoken text carries either, and a tree handed in without the seal draws no verdict
+        ("to", bound.as_ref().and_then(|_| get(act, "to")).filter(|v| v.is_string()).cloned()),
+        ("seal", bound.as_ref().and_then(|_| get(act, "seal")).filter(|v| v.is_string()).cloned()),
         ("push", push.map(Into::into)),
         ("fields", (!fields.is_empty()).then(|| fields.into())),
         ("children", Some(kids.into())),
     ])
+}
+
+/// A row's own passkey verdicts (lib.rs `Kid::acts`: Approve and Decline on the intent the row is), as the same forms its fold
+/// shows ([`act_form`]: `data-intent` and `data-call`, taken by the viewer's script, sign.js), so the row signs or declines where
+/// it is listed, with no step into the fold first (Bobby 2026-12-20, Basis Needs you: "action should always be embedded"). Each is
+/// named as act_form names every verdict on an intent, from what it signs alone ("Sign with passkey: To <seat>: “<text>”",
+/// needs.rs `control_name`), never the row's title, so the control says the whole decision where it is pressed (Codex HOLD on
+/// fold-core#70 at ba714ab; REFUSE at f157c8b: the row's title was the document's). A verdict with no words to sign is not shown here.
+/// Only an intent's own verdicts: any other act stays in its fold.
+fn row_acts(kid: &Value, path: &[String], id: &str) -> Vec<Value> {
+    let mut at = path.to_vec();
+    at.push(id.to_string());
+    concat(get(kid, "acts"))
+        .into_iter()
+        .filter(crate::needs::signs)
+        .map(|a| {
+            let key = js::string(get(&a, "call")).trim().to_string();
+            act_form(kid, &a, &at, &key, false)
+        })
+        .collect()
 }
 
 /// The id of a fold's one status line, where `fold serve` says what an act did (S2 brief §2-3).
@@ -322,12 +364,19 @@ pub fn ax_of(node: Option<&Value>, path: &[String], href: Href, mode: &str, cloc
             href(&p, mode).into()
         });
         let enter = format!("⏎ go in to {}", js::string(get(k, "title")));
-        json!({ "role": "listitem", "index": i, "cls": "obj", "children": [
-            { "role": "decoration", "cls": "n", "name": (i + 1).to_string() },
-            obj(vec![("role", Some("link".into())), ("name", get(k, "title").cloned()), ("href", Some(to)), ("description", get(k, "hint").cloned())]),
-            { "role": "decoration", "cls": "go", "name": "›" },
-            { "role": "decoration", "cls": "enter", "name": enter },
-        ] })
+        let mut row = vec![
+            json!({ "role": "decoration", "cls": "n", "name": (i + 1).to_string() }),
+            obj(vec![
+                ("role", Some("link".into())),
+                ("name", get(k, "title").cloned()),
+                ("href", Some(to)),
+                ("description", get(k, "hint").cloned()),
+            ]),
+            json!({ "role": "decoration", "cls": "go", "name": "›" }),
+            json!({ "role": "decoration", "cls": "enter", "name": enter }),
+        ];
+        row.extend(row_acts(k, path, &id));
+        json!({ "role": "listitem", "index": i, "cls": "obj", "children": row })
     });
 
     let list_name = format!("{}{}", if slides { "Points of " } else { "" }, js::string(title.as_ref()));

@@ -120,7 +120,9 @@
                     "args": {
                       "challenge": "/approve/v1/challenge/0123456789ab",
                       "assertion": "/approve/v1/assertion/0123456789ab"
-                    }
+                    },
+                    "says": "Route the plan to the hubs.",
+                    "to": "personal-assistant"
                   },
                   "acts": [
                     {
@@ -130,7 +132,9 @@
                       "args": {
                         "challenge": "/approve/v1/decline/0123456789ab",
                         "assertion": "/approve/v1/decline/0123456789ab"
-                      }
+                      },
+                      "says": "Route the plan to the hubs.",
+                      "to": "personal-assistant"
                     }
                   ]
                 },
@@ -149,7 +153,9 @@
                     "args": {
                       "challenge": "/approve/v1/challenge/0a0a0a0a0a0a",
                       "assertion": "/approve/v1/assertion/0a0a0a0a0a0a"
-                    }
+                    },
+                    "says": "Land <b>it</b> \"now\".",
+                    "to": "personal-cake-goal"
                   },
                   "acts": [
                     {
@@ -159,7 +165,9 @@
                       "args": {
                         "challenge": "/approve/v1/decline/0a0a0a0a0a0a",
                         "assertion": "/approve/v1/decline/0a0a0a0a0a0a"
-                      }
+                      },
+                      "says": "Land <b>it</b> \"now\".",
+                      "to": "personal-cake-goal"
                     }
                   ]
                 }
@@ -783,7 +791,9 @@
                     "args": {
                       "challenge": "/approve/v1/challenge/0123456789ab",
                       "assertion": "/approve/v1/assertion/0123456789ab"
-                    }
+                    },
+                    "says": "Route the plan to the hubs.",
+                    "to": "personal-assistant"
                   },
                   "acts": [
                     {
@@ -793,7 +803,9 @@
                       "args": {
                         "challenge": "/approve/v1/decline/0123456789ab",
                         "assertion": "/approve/v1/decline/0123456789ab"
-                      }
+                      },
+                      "says": "Route the plan to the hubs.",
+                      "to": "personal-assistant"
                     }
                   ]
                 },
@@ -812,7 +824,9 @@
                     "args": {
                       "challenge": "/approve/v1/challenge/0a0a0a0a0a0a",
                       "assertion": "/approve/v1/assertion/0a0a0a0a0a0a"
-                    }
+                    },
+                    "says": "Land <b>it</b> \"now\".",
+                    "to": "personal-cake-goal"
                   },
                   "acts": [
                     {
@@ -822,7 +836,9 @@
                       "args": {
                         "challenge": "/approve/v1/decline/0a0a0a0a0a0a",
                         "assertion": "/approve/v1/decline/0a0a0a0a0a0a"
-                      }
+                      },
+                      "says": "Land <b>it</b> \"now\".",
+                      "to": "personal-cake-goal"
                     }
                   ]
                 }

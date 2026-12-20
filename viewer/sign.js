@@ -10,6 +10,34 @@
 // what the item showed, or when a decline's challenge does not say it is one. The endpoints are built from the intent's id (12 hex,
 // chitin's), never taken from a document. The seats (and chitin, for a decline) verify the assertion; nothing here holds a key.
 
+/** Whether `t` has a character a reader can see: not only whitespace, controls, format characters (Cf, such as U+FFF9–U+FFFB),
+ * default-ignorable code points (U+FEFF, U+200B, U+2060, the Hangul fillers) or U+2800 (src/needs.rs `visible`: the same test).
+ * Nothing is signed on words nobody can read (Codex HOLD on fold-core#70 at 84fa601: U+FFF9–U+FFFB passed). */
+export const visible = (t) => typeof t === "string" && /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800\u{16FE4}\u{1D159}]/u.test(t);
+/** Whether `t` is a seat title as chitin's proto.ts `Title` takes one (src/needs.rs `seat_ok`: the same test). A record's `to` is
+ * drawn in its controls' names, so it may carry no bidi control, quote or space (Codex REFUSE on fold-core#70 at d7ab94d). */
+export const seatOk = (t) => typeof t === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(t);
+/** Each verdict's control label (src/needs.rs `VERDICTS`: the same table). */
+export const LABELS = { approve: "Sign with passkey", decline: "Decline with passkey" };
+/** The one name a control for verdict `call` on a record going `to` a seat with words `text` has (src/needs.rs `control_name`). */
+export const controlName = (call, to, text) => `${LABELS[call]}: To ${to}: \u201c${text}\u201d`;
+/**
+ * What a pressed control on intent `id` for verdict `call` may sign, from the live list `waiting` (needs.json's): `{shown: {to,
+ * text}}` when that intent waits, its record's words are the control's `says` (its form's data-says: src/ax.rs act_form), and the
+ * control's own visible name `name` (its button's text) is exactly the name that verdict on that record has, verdict, recipient and
+ * words ([`controlName`]); else `{said}`, why nothing is signed. A control never signs other than it shows (Codex HOLD on
+ * fold-core#70 at 596fce0 and 84fa601; REFUSE at f157c8b: a name that only ended with the words let a lure, the other verdict or
+ * another recipient lead it).
+ */
+export function pressed(id, call, says, waiting, name) {
+  const w = (Array.isArray(waiting) ? waiting : []).find((x) => x?.id === id);
+  if (!w) return { said: "Nothing was signed: this isn't waiting for you now." };
+  if (typeof w.text !== "string" || !visible(w.text) || !seatOk(w.to)) return { said: "Nothing was signed: it has no words to sign." };
+  if (!Object.hasOwn(LABELS, call) || says !== w.text || name !== controlName(call, w.to, w.text)) {
+    return { said: `Nothing was signed: that control does not name this intent's decision. It is \u201c${w.text}\u201d, to ${w.to}.` };
+  }
+  return { shown: { to: w.to, text: w.text } };
+}
 /** chitin's intent id (pending.ts `ID`). */
 export const intentOk = (id) => typeof id === "string" && /^[0-9a-f]{12}$/.test(id);
 /** Each verdict's challenge and assertion paths (src/needs.rs `endpoints`: the same table). */
@@ -65,6 +93,7 @@ export async function sign(id, verdict, shown, { fetch = globalThis.fetch, crede
     const it = c.intent ?? {}, h = hOf(c);
     if (it.id !== undefined && it.id !== id) throw "the challenge is for another intent";
     if (typeof it.text !== "string" || typeof it.to !== "string" || !h) throw "the challenge did not say what it signs";
+    if (!visible(it.text) || !visible(it.to)) throw "the challenge's words are blank, so there is nothing to read before signing";
     if (it.to !== shown?.to || it.text !== shown?.text) return { ok: false, changed: true, said: `${not}: this changed since you opened it. Read it again: to ${it.to}, “${it.text}”.` };
     say(`${VERB[verdict]} for ${it.to}, #${h}: “${it.text}”. Your passkey asks next.`);
     const pk = c.publicKey;

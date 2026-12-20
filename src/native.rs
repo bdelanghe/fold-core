@@ -11,6 +11,9 @@
 //!
 //! A call takes its input buffer and frees it; the host frees only what comes back. A failure is `{"error": "..."}`, never a crash.
 //! Built without `tzdb` (packages.native), the library imports `fold_core_tz_offset` from the host (src/tz.rs).
+//! Its seal key (src/needs.rs `signs`) is the OS's, read once in the process: no host gives one, and a fold node or tree handed in
+//! here draws no verdict on an intent but those the same process's live call sealed (Consolidator ruling on fold-core#70 at
+//! 4019b92: the seal).
 
 use crate::wasm::{ax_text, fold_text, rotor_text, walk_text};
 

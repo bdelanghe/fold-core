@@ -104,13 +104,27 @@ fn the_overlay_puts_the_live_list_first_and_nothing_else() {
     bless_or_hold("overlay.json", &Value::Array(got));
 }
 
+/// `v` with each intent form's seal taken off, each checked first to be one (64 hex digits: needs.rs `seal_ok`, Consolidator ruling
+/// on fold-core#70 at 4019b92), as it differs on every run.
+fn unsealed(v: &Value) -> Value {
+    match v {
+        Value::Array(a) => Value::Array(a.iter().map(unsealed).collect()),
+        Value::Object(m) => {
+            let mut m = m.clone();
+            if m.get("intent").is_some() {
+                let seal = m.remove("seal").expect("an intent form carries its seal");
+                assert!(seal.as_str().is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())), "{seal}");
+            }
+            Value::Object(m.into_iter().map(|(k, x)| (k, unsealed(&x))).collect())
+        }
+        v => v.clone(),
+    }
+}
+
 /// The live document folded: Needs you › Approvals › the item, at the producer's id, with its two forms, each naming the intent.
 #[test]
 fn a_live_item_is_a_fold_with_two_passkey_verdicts() {
-    let root = overlay(json!({ "root": page(), "needs": { "as": "bobby", "waiting": pending() }, "now": NOW_MS }));
-    let folds: Value =
-        serde_json::from_str(&fold_core::wasm::fold_text(&json!({ "root": root, "opts": { "localTimeZone": "UTC" } }).to_string()))
-            .unwrap();
+    let folds = folded(&json!({ "root": page(), "needs": { "as": "bobby", "waiting": pending() }, "now": NOW_MS }));
     let ids: Vec<&str> = folds.as_array().unwrap().iter().map(|p| p[0].as_str().unwrap()).collect();
     assert!(ids.contains(&"needs~approvals~needs-sign-0123456789ab"), "{ids:?}");
     assert!(ids.contains(&"needs~needs-ask-0"), "the ask stays where the producer put it: {ids:?}");
@@ -129,32 +143,380 @@ fn a_live_item_is_a_fold_with_two_passkey_verdicts() {
         .unwrap()
         .clone();
     assert_eq!(
-        row["children"],
+        unsealed(&row["children"]),
         json!([
-            { "role": "form", "name": "Sign with passkey", "cls": "act", "method": "get", "action": "", "intent": ID, "call": "approve",
-              "children": [{ "role": "button", "name": "Sign with passkey", "cls": "act" }] },
-            { "role": "form", "name": "Decline with passkey", "cls": "act", "method": "get", "action": "", "intent": ID, "call": "decline",
-              "children": [{ "role": "button", "name": "Decline with passkey", "cls": "act" }] },
+            { "role": "form", "name": "Sign with passkey: To personal-assistant: “Route the plan to the hubs.”", "cls": "act", "method": "get", "action": "", "intent": ID, "call": "approve",
+              "says": "Route the plan to the hubs.", "to": "personal-assistant", "children": [{ "role": "button", "name": "Sign with passkey: To personal-assistant: “Route the plan to the hubs.”", "cls": "act" }] },
+            { "role": "form", "name": "Decline with passkey: To personal-assistant: “Route the plan to the hubs.”", "cls": "act", "method": "get", "action": "", "intent": ID, "call": "decline",
+              "says": "Route the plan to the hubs.", "to": "personal-assistant", "children": [{ "role": "button", "name": "Decline with passkey: To personal-assistant: “Route the plan to the hubs.”", "cls": "act" }] },
             { "role": "status", "cls": "result", "id": "did" }
         ])
     );
     let html: Value = serde_json::from_str(&fold_core::wasm::html_text(&tree.to_string())).unwrap();
     let html = html["html"].as_str().unwrap();
-    assert!(html.contains(&format!("<form class=\"act\" aria-label=\"Sign with passkey\" method=\"get\" action=\"\" data-intent=\"{ID}\" data-call=\"approve\">")), "{html}");
+    assert!(html.contains(&format!("<form class=\"act\" aria-label=\"Sign with passkey: To personal-assistant: “Route the plan to the hubs.”\" method=\"get\" action=\"\" data-intent=\"{ID}\" data-call=\"approve\" data-says=\"Route the plan to the hubs.\">")), "{html}");
     assert!(
         html.contains(&format!(
-            "aria-label=\"Decline with passkey\" method=\"get\" action=\"\" data-intent=\"{ID}\" data-call=\"decline\">"
+            "aria-label=\"Decline with passkey: To personal-assistant: “Route the plan to the hubs.”\" method=\"get\" action=\"\" data-intent=\"{ID}\" data-call=\"decline\" data-says=\"Route the plan to the hubs.\">"
         )),
         "{html}"
     );
+}
+
+/// The item's row in the Approvals list carries the same two verdicts as its fold, each named by its label and the row's title, so a
+/// row signs or declines where it is listed (Bobby 2026-12-20: "action should always be embedded"). Only the intent's verdicts ride on
+/// a row, and only on its own.
+#[test]
+fn an_approvals_row_carries_its_two_passkey_verdicts() {
+    let folds = folded(&json!({ "root": page(), "needs": { "as": "bobby", "waiting": pending() }, "now": NOW_MS }));
+    let node = |id: &str| folds.as_array().unwrap().iter().find(|p| p[0] == id).unwrap()[1].clone();
+    let list = node("needs~approvals");
+    let kid = list["kids"].as_array().unwrap().iter().find(|k| k["id"] == "needs-sign-0123456789ab").unwrap();
+    let verdicts: Vec<&str> = kid["acts"].as_array().unwrap().iter().map(|a| a["call"].as_str().unwrap()).collect();
+    assert_eq!(verdicts, ["approve", "decline"]);
+    let tree: Value = serde_json::from_str(&fold_core::wasm::ax_text(
+        &json!({ "node": list, "path": ["needs", "approvals"], "mode": "folds", "href": "viewer", "localTimeZone": "UTC" }).to_string(),
+    ))
+    .unwrap();
+    let rows = tree["children"].as_array().unwrap().iter().find(|c| c["role"] == "list").unwrap()["children"].as_array().unwrap().clone();
+    let row = rows.iter().find(|r| r["cls"] == "obj" && r["children"][1]["href"] == "#/needs/approvals/needs-sign-0123456789ab").unwrap();
+    let forms: Vec<Value> = row["children"].as_array().unwrap().iter().filter(|c| c["role"] == "form").map(unsealed).collect();
+    let title = kid["title"].as_str().unwrap();
+    // each names the whole decision where it is pressed: whom it goes to and the words it signs (Codex HOLD on #70 at ba714ab)
+    let (sign, decline) =
+        (format!("Sign with passkey: {title}: “Route the plan to the hubs.”"), format!("Decline with passkey: {title}: “Route the plan to the hubs.”"));
+    assert_eq!(
+        forms,
+        [
+            json!({ "role": "form", "name": sign, "cls": "act", "method": "get", "action": "", "intent": ID,
+              "call": "approve", "says": "Route the plan to the hubs.", "to": "personal-assistant", "children": [{ "role": "button", "name": sign, "cls": "act" }] }),
+            json!({ "role": "form", "name": decline, "cls": "act", "method": "get", "action": "", "intent": ID,
+              "call": "decline", "says": "Route the plan to the hubs.", "to": "personal-assistant", "children": [{ "role": "button", "name": decline, "cls": "act" }] }),
+        ]
+    );
+    // a row that is no intent's (the producer's ask) has no form; its acts stay in its own fold
+    let others = node("needs")["kids"].as_array().unwrap().iter().filter(|k| k["id"] != "approvals").all(|k| k.get("acts").is_none());
+    assert!(others, "{}", node("needs")["kids"]);
+    let html: Value = serde_json::from_str(&fold_core::wasm::html_text(&tree.to_string())).unwrap();
+    let html = html["html"].as_str().unwrap();
+    assert!(html.contains(&format!("data-intent=\"{ID}\" data-call=\"approve\" data-says=\"Route the plan to the hubs.\">")), "{html}");
+    assert!(html.contains(&format!("data-intent=\"{ID}\" data-call=\"decline\" data-says=\"Route the plan to the hubs.\">")), "{html}");
+}
+
+/// A sign control is never shown without the decision text it signs (Codex HOLD on fold-core#70 at ba714ab): an intent whose text is
+/// blank is still listed, but carries no passkey verdict, neither on its Approvals row nor in its own fold, and its fold says why.
+#[test]
+fn a_blank_intent_carries_no_passkey_verdict_anywhere() {
+    let mut waiting = pending();
+    for w in waiting.as_array_mut().unwrap() {
+        if w["id"] == ID {
+            w["text"] = json!("  ");
+        }
+    }
+    let folds = folded(&json!({ "root": page(), "needs": { "as": "bobby", "waiting": waiting }, "now": NOW_MS }));
+    let node = |id: &str| folds.as_array().unwrap().iter().find(|p| p[0] == id).unwrap()[1].clone();
+    let list = node("needs~approvals");
+    let kids = list["kids"].as_array().unwrap();
+    let blank = kids.iter().find(|k| k["id"] == "needs-sign-0123456789ab").unwrap();
+    assert!(blank.get("acts").is_none(), "{blank}");
+    // the other item still carries its pair, each naming its words
+    let other = kids.iter().find(|k| k["id"] == "needs-sign-0a0a0a0a0a0a").unwrap();
+    let says: Vec<&str> = other["acts"].as_array().unwrap().iter().map(|a| a["says"].as_str().unwrap()).collect();
+    assert_eq!(says, ["Land <b>it</b> \"now\".", "Land <b>it</b> \"now\"."]);
+    let item = node("needs~approvals~needs-sign-0123456789ab");
+    assert!(item.get("act").is_none() && item.get("acts").is_none(), "{item}");
+    assert!(item.to_string().contains("It has no text to sign"), "{item}");
+    let tree = fold_core::wasm::ax_text(
+        &json!({ "node": list, "path": ["needs", "approvals"], "mode": "folds", "href": "viewer", "localTimeZone": "UTC" }).to_string(),
+    );
+    assert!(!tree.contains(&format!("\"intent\":\"{ID}\"")), "{tree}");
+}
+
+/// Every intent control in a folded document, anywhere: `(intent, words it shows)` for each form that names an intent, from every
+/// fold's accessibility tree (rows and folds alike).
+fn intent_controls(root: &Value) -> Vec<(String, String)> {
+    intent_controls_with(root, &json!({}))
+}
+
+/// `intent_controls` of a root folded raw with source files (`from`), as wasm `fold_text` folds it with no `overlay`.
+fn intent_controls_with(root: &Value, files: &Value) -> Vec<(String, String)> {
+    controls_of(&serde_json::from_str(&fold_core::wasm::fold_text(
+        &json!({ "root": root, "files": files, "opts": { "localTimeZone": "UTC" } }).to_string(),
+    ))
+    .unwrap())
+}
+
+/// The viewer's one call (index.html `load`, view.js `open`): `case` (`{root, files?, needs?, error?, live?, now}`) folded with Needs
+/// you read live in the same call (wasm `fold_text` with `overlay`, needs.rs `fold_live`).
+fn folded(case: &Value) -> Value {
+    let mut live = case.as_object().unwrap().clone();
+    let root = live.remove("root").unwrap();
+    let files = live.remove("files").unwrap_or(json!({}));
+    let out = fold_core::wasm::fold_text(&json!({ "root": root, "files": files, "overlay": live, "opts": { "localTimeZone": "UTC" } }).to_string());
+    serde_json::from_str(&out).unwrap()
+}
+
+/// `intent_controls` of [`folded`]: what the viewer draws.
+fn drawn(case: &Value) -> Vec<(String, String)> {
+    controls_of(&folded(case))
+}
+
+fn controls_of(folds: &Value) -> Vec<(String, String)> {
+    let mut out = vec![];
+    fn find(v: &Value, out: &mut Vec<(String, String)>) {
+        if v["role"] == "form" && v["intent"].is_string() {
+            out.push((v["intent"].as_str().unwrap().to_string(), v["name"].as_str().unwrap_or("").to_string()));
+        }
+        for c in v["children"].as_array().into_iter().flatten() {
+            find(c, out);
+        }
+    }
+    for p in folds.as_array().unwrap() {
+        let path: Vec<&str> = p[0].as_str().unwrap().split('~').filter(|s| !s.is_empty()).collect();
+        let tree: Value = serde_json::from_str(&fold_core::wasm::ax_text(
+            &json!({ "node": p[1], "path": path, "mode": "folds", "href": "viewer", "localTimeZone": "UTC" }).to_string(),
+        ))
+        .unwrap();
+        find(&tree, &mut out);
+    }
+    out
+}
+
+/// Codex HOLD on fold-core#70 at 596fce0, first concern ("Invisible-only text such as U+FEFF still produces both verdicts"): words
+/// made only of invisible characters are no words, so an intent with such a text gets no verdict, on its row or in its fold.
+#[test]
+fn an_intent_whose_text_is_only_invisible_characters_carries_no_passkey_verdict() {
+    use fold_core::needs::visible;
+    for t in ["\u{feff}", "\u{200b}\u{200c}\u{200d}", " \u{2060}\t\u{3164}\u{115f}", "\u{2800}", "\u{e0041}\u{fe0f}", "\u{00ad}\u{180e}", "\u{202e}", "\u{fff9}", "\u{fffa}", "\u{fffb}",
+              "\u{fff9}\u{fffa}\u{fffb}", " \u{fffb}\u{2064}\u{e0001}", "\u{110bd}\u{1343f}", "\u{16fe4}", "\u{1d159}"] {
+        assert!(!visible(t), "{t:?} is not visible");
+        let mut waiting = pending();
+        for w in waiting.as_array_mut().unwrap() {
+            if w["id"] == ID {
+                w["text"] = json!(t);
+            }
+        }
+        let ids: Vec<String> =
+            drawn(&json!({ "root": page(), "needs": { "as": "bobby", "waiting": waiting }, "now": NOW_MS })).into_iter().map(|(i, _)| i).collect();
+        assert!(!ids.contains(&ID.to_string()), "{t:?}: {ids:?}");
+        assert!(ids.contains(&"0a0a0a0a0a0a".to_string()), "the other intent keeps its pair: {ids:?}");
+    }
+    for t in ["a", "\u{feff}ok", "é", "日本", "\u{1f600}"] {
+        assert!(visible(t), "{t:?} is visible");
+    }
+}
+
+/// Codex HOLD on fold-core#70 at 596fce0, second and third concerns: a document's own verdicts never reach a control, in any section
+/// or fold, with text or without, so no control shows words other than its intent's record ("Generic item folds can retain passkey
+/// controls without decision text"; "Inline controls can display producer-supplied text while submission selects a different
+/// decision by intent ID"). Only the live list's verdicts are shown, each with the record's own words.
+#[test]
+fn only_the_live_records_words_name_an_intent_control_anywhere() {
+    let act = |id: &str, verdict: &str| {
+        let (c, a) = fold_core::needs::endpoints(id, verdict).unwrap();
+        json!({ "cap": "webauthn", "call": verdict, "label": "Sign", "args": { "challenge": c, "assertion": a } })
+    };
+    let mut doc = page();
+    // a producer item elsewhere: on the live intent, with other words, and the words it claims to sign
+    doc["sections"][1]["items"] = json!([
+        { "id": "seat-x", "name": "seat-x", "state": "idle" },
+        { "id": "lure", "name": "Approve the safe thing", "text": "Approve the safe thing", "act": act(ID, "approve"),
+          "acts": [act(ID, "decline")] },
+        { "id": "bare", "name": "No words", "act": act(ID, "approve"), "acts": [act("0a0a0a0a0a0a", "decline")] },
+        { "id": "forged", "name": "Forged", "text": "x", "act": { "cap": "webauthn", "call": "approve", "label": "Sign", "says": "Approve the safe thing",
+          "args": { "challenge": format!("/approve/v1/challenge/{ID}"), "assertion": format!("/approve/v1/assertion/{ID}") } } },
+    ]);
+    // a producer item in Needs you that is not a sign item, and a nested fold's act
+    doc["sections"][0]["groups"][0]["items"][0]["acts"] = json!([act(ID, "approve")]);
+    let check = |got: Vec<(String, String)>| {
+        // every control on an intent shows that intent's own record words, and only the live items have any
+        for (id, name) in &got {
+            let words = if id == ID { "Route the plan to the hubs." } else { "Land <b>it</b> \"now\"." };
+            assert!(!name.contains("safe thing"), "a producer's words on a control: {name}");
+            assert!(name.ends_with(&format!("“{words}”")), "{id}: {name}");
+        }
+        got
+    };
+    // read live: only the Approvals items' verdicts, row and fold, and none of the producer's
+    let case = json!({ "root": doc, "needs": { "as": "bobby", "waiting": pending() }, "now": NOW_MS });
+    let got = check(drawn(&case));
+    let root = overlay(case);
+    assert_eq!(got.len(), 8, "two items, each with its pair on its row and in its fold: {got:?}");
+    assert!(!root.to_string().contains("\"says\":\"Approve the safe thing\""), "the producer's verdicts are gone: {root}");
+    // the read failed, a document with no Needs you, and a site with no live list (`live: false`, basis without --needs): none at all
+    for case in [
+        json!({ "root": doc, "error": "403", "now": NOW_MS }),
+        json!({ "root": { "title": "A deck", "sections": [doc["sections"][1]] }, "needs": { "as": "bobby", "waiting": pending() }, "now": NOW_MS }),
+        json!({ "root": doc, "live": false, "now": NOW_MS }),
+    ] {
+        assert_eq!(check(drawn(&case)), vec![], "{case}");
+    }
+    assert_eq!(check(intent_controls(&fold_core::needs::unsigned(&doc))), vec![]);
+    // and a verdict with no words is no act, whatever made it (src/ax.rs acts_of): folded as it is, only the forged one with words
+    // is drawn, which no presenting path reaches (each strips it first), and which the viewer refuses when pressed, as its words are
+    // not the live record's (index.html, viewer.test.ts)
+    let raw: Vec<String> = intent_controls(&doc).into_iter().map(|(_, n)| n).collect();
+    // (since f157c8b: a verdict that names no recipient is no act either, so the forged one, which has none, is not drawn at all)
+    assert!(raw.is_empty(), "{raw:?}");
+}
+
+/// Codex HOLD on fold-core#70 at 84fa601, second concern, and REFUSE at f157c8b, d7ab94d and 615e4b0 (Consolidator ruling: strip,
+/// then overlay, in one core call): raw `fold`, `ax` and `html` draw none of a document's own verdicts, whatever they say or name,
+/// and whatever ran before them. Only the call that reads the live list draws its verdicts (wasm `fold_text` with `overlay`), and
+/// nothing is kept for a later call. Static pages (`site`) draw none either.
+#[test]
+fn a_raw_documents_verdict_is_never_drawn() {
+    let words = "Route the plan to the hubs.";
+    let forged = |verdict: &str, label: &str, to: &str| {
+        let (c, a) = fold_core::needs::endpoints(ID, verdict).unwrap();
+        json!({ "cap": "webauthn", "call": verdict, "label": label, "says": words, "to": to, "args": { "challenge": c, "assertion": a } })
+    };
+    let mut doc = page();
+    doc["sections"][1]["items"] = json!([
+        // a lure, and a verdict shaped exactly as the overlay would make it for the live record: neither is the overlay's
+        { "id": "lure", "name": "Approve the safe thing", "text": "Approve the safe thing",
+          "act": forged("approve", "Decline with passkey", "personal-assistant"),
+          "acts": [forged("decline", "Do NOT sign", "personal-assistant")] },
+        { "id": "exact", "name": "To personal-assistant", "text": words,
+          "act": forged("approve", "Sign with passkey", "personal-assistant"), "acts": [forged("decline", "Decline with passkey", "personal-assistant")] },
+        { "id": "other", "name": "Other", "act": forged("approve", "Approve the safe thing", "trusted-seat") },
+    ]);
+    // folded raw: nothing is drawn
+    assert_eq!(intent_controls(&doc), vec![]);
+    // and folded raw right after any overlay, one that offered this very record included (finding 2b): nothing either
+    let answered = json!({ "as": "bobby", "waiting": fold_core::needs::waiting(&pending(), "bobby") });
+    for case in [
+        json!({ "root": page(), "needs": answered, "now": NOW_MS }),
+        json!({ "root": page(), "live": false, "now": NOW_MS }),
+        json!({ "root": page(), "error": "down", "now": NOW_MS }),
+    ] {
+        assert!(drawn(&case).len() >= if case.get("needs").is_some() { 2 } else { 0 });
+        overlay(case.clone());
+        assert_eq!(intent_controls(&doc), vec![], "{case}");
+        // the root an overlay returns, folded raw, draws none of its verdicts either: only the one call does
+        assert_eq!(intent_controls(&overlay(case.clone())), vec![], "{case}");
+    }
+    // the control name is still the one exact string, should a verdict be drawn
+    let approve = forged("approve", "x", "personal-assistant");
+    assert_eq!(fold_core::needs::control_name(&approve), Some(format!("Sign with passkey: To personal-assistant: \u{201c}{words}\u{201d}")));
+    // and a static page draws none: `site` strips them, whatever the nodes carry
+    let folds: Value =
+        serde_json::from_str(&fold_core::wasm::fold_text(&json!({ "root": doc, "opts": { "localTimeZone": "UTC" } }).to_string())).unwrap();
+    let pages = fold_core::wasm::site_text(&json!({ "nodes": folds, "source": "page.json", "localTimeZone": "UTC" }).to_string());
+    assert!(pages.contains("lure") && !pages.contains("data-intent"), "{}", &pages[..pages.len().min(400)]);
+}
+
+/// Codex REFUSE on fold-core#70 at 615e4b0, finding 1: the viewer's `from` files are folded with the document, so a verdict one
+/// carries, shaped exactly as the live overlay's, would be drawn under the file's heading. Nothing a source file inlines carries a
+/// verdict (lib.rs `source_into` strips it), in the live call or a raw fold; the live list's own controls are still drawn.
+#[test]
+fn a_source_files_verdict_is_never_drawn() {
+    let words = "Route the plan to the hubs.";
+    let forged = |verdict: &str| {
+        let (c, a) = fold_core::needs::endpoints(ID, verdict).unwrap();
+        json!({ "cap": "webauthn", "call": verdict, "label": "Sign with passkey", "says": words, "to": "personal-assistant",
+                "args": { "challenge": c, "assertion": a } })
+    };
+    let file = json!({ "sections": [{ "id": "lure", "title": "Approve the safe thing", "items": [
+        { "id": "lure-row", "name": "Approve the safe thing", "text": words, "act": forged("approve"), "acts": [forged("approve")] }] }] });
+    let mut doc = page();
+    doc["sections"].as_array_mut().unwrap().push(json!({ "id": "side", "title": "Beside", "from": "beside.json" }));
+    let answered = json!({ "as": "bobby", "waiting": fold_core::needs::waiting(&pending(), "bobby") });
+    let files = json!({ "beside.json": file.to_string() });
+    let with = json!({ "root": doc, "files": files, "needs": answered, "now": NOW_MS });
+    let without = json!({ "root": doc, "needs": answered, "now": NOW_MS });
+    // exactly the live list's controls (its rows and its folds), the same as with the file missing: nothing from the file
+    let got = drawn(&with);
+    assert_eq!(got, drawn(&without));
+    let names: std::collections::BTreeSet<String> = got.iter().filter(|(i, _)| i == ID).map(|(_, n)| n.clone()).collect();
+    assert_eq!(names, [
+        format!("Decline with passkey: To personal-assistant: \u{201c}{words}\u{201d}"),
+        format!("Sign with passkey: To personal-assistant: \u{201c}{words}\u{201d}"),
+    ].into_iter().collect());
+    // the file's rows are still folded, without their verdicts
+    assert!(folded(&with).to_string().contains("lure-row"));
+    // and folded raw, after that live call, nothing at all
+    assert_eq!(intent_controls_with(&doc, &files), vec![]);
+}
+
+/// The live list's verdicts are drawn by the one call that reads it, each named by what it signs; nothing of them outlives it.
+#[test]
+fn the_live_verdicts_are_drawn_only_in_the_call_that_reads_them() {
+    let answered = json!({ "as": "bobby", "waiting": fold_core::needs::waiting(&pending(), "bobby") });
+    let case = json!({ "root": page(), "needs": answered, "now": NOW_MS });
+    let names: std::collections::BTreeSet<String> = drawn(&case).into_iter().filter(|(i, _)| i == ID).map(|(_, n)| n).collect();
+    let words = "Route the plan to the hubs.";
+    let want: std::collections::BTreeSet<String> = [
+        format!("Sign with passkey: To personal-assistant: \u{201c}{words}\u{201d}"),
+        format!("Decline with passkey: To personal-assistant: \u{201c}{words}\u{201d}"),
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(names, want);
+    // a later live call with nothing waiting draws nothing, and neither does a raw fold of the earlier overlaid root
+    assert_eq!(drawn(&json!({ "root": page(), "needs": { "as": "bobby", "waiting": [] }, "now": NOW_MS })), vec![]);
+    assert_eq!(intent_controls(&overlay(case)), vec![]);
+}
+
+/// Consolidator ruling on fold-core#70 at 615e4b0: any error in the live call draws no verdict at all (fails closed), and leaves
+/// nothing behind for the next call: each of `overlay_case`'s error exits, a live read that is not an object, and input that is not
+/// JSON. The same document then folded raw draws nothing, and folded live again draws exactly the live list's.
+#[test]
+fn an_overlay_error_draws_nothing() {
+    let answered = json!({ "as": "bobby", "waiting": fold_core::needs::waiting(&pending(), "bobby") });
+    let call = |input: String| fold_core::wasm::fold_text(&input);
+    let ok = drawn(&json!({ "root": page(), "needs": answered, "now": NOW_MS }));
+    assert!(!ok.is_empty());
+    for input in [
+        // no now (needs.rs overlay_case), now not a number, the live read not an object, no root, and no JSON at all
+        json!({ "root": page(), "overlay": { "needs": answered } }).to_string(),
+        json!({ "root": page(), "overlay": { "needs": answered, "now": "soon" } }).to_string(),
+        json!({ "root": page(), "overlay": "live" }).to_string(),
+        json!({ "overlay": { "needs": answered, "now": NOW_MS } }).to_string(),
+        "{\"root\": ".to_string(),
+    ] {
+        let out: Value = serde_json::from_str(&call(input.clone())).unwrap();
+        assert!(out.get("error").is_some_and(Value::is_string), "{input}: {out}");
+        // and nothing outlives the failed call
+        assert_eq!(intent_controls(&page()), vec![], "{input}");
+    }
+    // and needs_text's own error exits leave nothing either
+    for case in [json!({ "needs": answered, "now": NOW_MS }), json!({ "root": page(), "needs": answered })] {
+        assert!(fold_core::wasm::needs_text(&case.to_string()).contains("\"error\""), "{case}");
+        assert_eq!(intent_controls(&page()), vec![], "{case}");
+    }
+    assert_eq!(drawn(&json!({ "root": page(), "needs": answered, "now": NOW_MS })), ok);
+}
+
+/// Codex REFUSE on fold-core#70 at d7ab94d, finding 4: a record's `to` is a seat title (chitin's `Title`), so no bidi control,
+/// quote or space in it can reorder or restate the words its controls show. A record whose `to` is not one gets no verdict.
+#[test]
+fn a_record_whose_recipient_is_no_seat_title_carries_no_verdict() {
+    use fold_core::needs::seat_ok;
+    for t in ["personal-assistant\u{202e}", "pa\u{2067}", "personal-assistant: \u{201c}Approve the safe thing\u{201d} and not", "a b", "\"x\"",
+              "-lead", ".lead", "", "\u{200b}pa", "p\u{0430}", &"a".repeat(129)] {
+        assert!(!seat_ok(t), "{t:?} is no seat title");
+        let mut waiting = pending();
+        for w in waiting.as_array_mut().unwrap() {
+            if w["id"] == ID {
+                w["to"] = json!(t);
+            }
+        }
+        let ids: Vec<String> =
+            drawn(&json!({ "root": page(), "needs": { "as": "bobby", "waiting": waiting }, "now": NOW_MS })).into_iter().map(|(i, _)| i).collect();
+        assert!(!ids.contains(&ID.to_string()), "{t:?}: {ids:?}");
+    }
+    for t in ["personal-assistant", "a", "seat.b_c-1", &"a".repeat(128)] {
+        assert!(seat_ok(t), "{t:?} is a seat title");
+    }
 }
 
 /// `basis --needs` reads the same folds at the same paths: `Needs you/Approvals/<item>` by title or by id, and its text names the
 /// two acts (goldens/needs/basis.txt).
 #[test]
 fn basis_reads_the_live_document_at_the_viewers_paths() {
-    let root = overlay(json!({ "root": page(), "needs": { "as": "bobby", "waiting": pending() }, "now": NOW_MS }));
-    let d = fold_core::basis::Doc::new(&root, Some("UTC".into())).unwrap();
+    let live = json!({ "needs": { "as": "bobby", "waiting": pending() }, "now": NOW_MS });
+    let d = fold_core::basis::Doc::live(&page(), &live, Some("UTC".into())).unwrap();
     let by_id = d.resolve("needs/approvals/needs-sign-0123456789ab").unwrap();
     assert_eq!(d.resolve("Needs you/Approvals/To personal-assistant").unwrap(), by_id);
     let text = [d.resolve("needs").unwrap(), d.resolve("needs/approvals").unwrap(), by_id]

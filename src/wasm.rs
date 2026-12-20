@@ -17,6 +17,9 @@
 //!                               -> state, `key` (tree, state, key, opts) -> {state, effects, handled}, `kinds` (tree, state, opts)
 //!                               -> [{kind, has}], `row` (tree, state) -> the cursor row or null
 //!   dealloc(ptr, len)           frees either buffer
+//!   seal_key(ptr, len) -> u32   this instance's seal key (src/needs.rs `set_key`): 32 random bytes the host makes at load, taken
+//!                               once (1), else refused (0). Until it is given no verdict is drawn by any entry (Consolidator
+//!                               ruling on fold-core#70 at 4019b92: the seal). The host frees the buffer; the key is never output.
 //!
 //! The exports are built for wasm32 only (a native build links src/native.rs's instead); the `*_text` entries are for both.
 //!
@@ -47,6 +50,14 @@ pub unsafe extern "C" fn dealloc(ptr: *mut u8, len: usize) {
     drop(Vec::from_raw_parts(ptr, 0, len.max(1)));
 }
 
+/// # Safety
+/// `ptr` and `len` are bytes the host wrote into a buffer from `alloc(len)`; the host frees it.
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
+pub unsafe extern "C" fn seal_key(ptr: *const u8, len: usize) -> u32 {
+    crate::needs::set_key(std::slice::from_raw_parts(ptr, len)) as u32
+}
+
 fn json_call(input: &str, f: impl FnOnce(Value) -> Result<String, String>) -> String {
     serde_json::from_str(input)
         .map_err(|e| format!("input is not JSON: {e}"))
@@ -54,7 +65,8 @@ fn json_call(input: &str, f: impl FnOnce(Value) -> Result<String, String>) -> St
         .unwrap_or_else(|e| json!({ "error": e }).to_string())
 }
 
-/// Folds one `{root, files, opts}` JSON text into its fold list's JSON text.
+/// Folds one `{root, files, opts, overlay?}` JSON text into its fold list's JSON text. With `overlay` (`{needs?, error?, live?, now}`,
+/// the viewer's live read) Needs you is read live in the same call (needs.rs `fold_live`); without it no verdict is drawn.
 pub fn fold_text(input: &str) -> String {
     json_call(input, |case| {
         let opts: FoldOpts = match case.get("opts") {
@@ -64,7 +76,11 @@ pub fn fold_text(input: &str) -> String {
         let files = case.get("files").and_then(Value::as_object).cloned().unwrap_or_default();
         let read = |p: &str| files.get(p).and_then(Value::as_str).map(str::to_string);
         let root = case.get("root").ok_or("no root")?;
-        serde_json::to_string(&fold(&with_sources(root, &read), &opts)).map_err(|e| e.to_string())
+        let folds = match case.get("overlay") {
+            Some(live) => crate::needs::fold_live(&with_sources(root, &read), live, &opts)?,
+            None => fold(&with_sources(root, &read), &opts),
+        };
+        serde_json::to_string(&folds).map_err(|e| e.to_string())
     })
 }
 
@@ -101,7 +117,8 @@ pub fn ax_text(input: &str) -> String {
     })
 }
 
-/// A document with Needs you read live (src/needs.rs `overlay_case`), from `{root, needs?, error?, now}`: the root to fold.
+/// A document with Needs you read live (src/needs.rs `overlay_case`), from `{root, needs?, error?, now}`: the overlaid root, to
+/// read. Folded raw it draws none of its verdicts: `fold_text` with `overlay` draws them.
 pub fn needs_text(input: &str) -> String {
     json_call(input, |case| serde_json::to_string(&crate::needs::overlay_case(&case)?).map_err(|e| e.to_string()))
 }

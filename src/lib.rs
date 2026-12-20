@@ -65,6 +65,21 @@ pub struct Kid {
     pub hint: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub href: Option<String>,
+    /// The passkey verdicts on the intent this row is (src/needs.rs `intent_of`: Approve, Decline), in the item's act order, so its
+    /// row in the parent's list carries them as well as its own fold (Bobby 2026-12-20: "action should always be embedded"). Only
+    /// those acts: any other act is the fold's alone. Absent when the row is no intent's.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub acts: Option<Vec<Value>>,
+}
+
+/// The intent verdicts among a source item's `act` and `acts`, for its row ([`Kid::acts`]), each with its own `says`: the words of
+/// the intent it signs, which needs.rs `item` sets from the live record and its row's button names (Codex HOLD on fold-core#70 at
+/// ba714ab: a sign control is never shown without the decision text it signs; at 596fce0: that text is the intent record's, never
+/// the item's, and never words nobody can see). A verdict without visible `says` is not one. None when there are none.
+fn intent_acts(k: &Value) -> Option<Vec<Value>> {
+    let all = get(k, "act").into_iter().chain(get(k, "acts").and_then(Value::as_array).into_iter().flatten());
+    let signs: Vec<Value> = all.filter(|a| needs::signs(a)).cloned().collect();
+    (!signs.is_empty()).then_some(signs)
 }
 
 /// The fold before or after one in a presenting subtree's reading order.
@@ -160,6 +175,19 @@ fn act_of(act: Option<&Value>, own: bool) -> Option<Value> {
     m.insert("call".into(), a["call"].clone());
     m.insert("args".into(), args.clone());
     m.insert("label".into(), Value::String(label));
+    // a verdict's words (needs.rs `item`: the intent record's), which its control shows
+    if let Some(says) = get(a, "says").filter(|v| v.is_string()) {
+        m.insert("says".into(), says.clone());
+    }
+    // and whom it goes to (the record's `to`), which its control names too (needs.rs `control_name`)
+    if let Some(to) = get(a, "to").filter(|v| v.is_string()) {
+        m.insert("to".into(), to.clone());
+    }
+    // and its seal, which only needs.rs `fold_live` puts on a verdict, and without which no entry draws it (Consolidator ruling on
+    // fold-core#70 at 4019b92: the seal)
+    if let Some(seal) = get(a, "seal").filter(|v| v.is_string() && needs::intent_of(a).is_some()) {
+        m.insert("seal".into(), seal.clone());
+    }
     // fold-core's own too: one of `acts` keeps its typed field's spec (src/act.rs `input_of` says whether it is one it takes)
     if let Some(i) = get(a, "input").filter(|i| own && i.is_object()) {
         m.insert("input".into(), i.clone());
@@ -385,7 +413,7 @@ impl Folder<'_> {
             let more = if path.is_empty() { "More of this page".to_string() } else { format!("More in {}", n.borrow().title) };
             let mut seen = HashSet::new();
             let names: Vec<String> = rest.iter().map(|k| label(k)).filter(|l| seen.insert(l.clone())).collect();
-            n.borrow_mut().kids.push(Kid { id: "more".into(), title: more.clone(), hint: Some(clip(&names.join(", "), 120)), href: None });
+            n.borrow_mut().kids.push(Kid { id: "more".into(), title: more.clone(), hint: Some(clip(&names.join(", "), 120)), href: None, acts: None });
             let mp = with(path, "more");
             let m = self.put(&mp, Node { title: more.clone(), trail: trail.clone(), ..Default::default() });
             self.chunk(&m, rest, &mp, with(&trail, &more));
@@ -404,7 +432,7 @@ impl Folder<'_> {
                 // Whole labels, never cut to a few words with "…": a run's name is what a screen reader says for it, and a cut name
                 // ("Push and deploy… – orthrus has not…") says nothing (Bobby 2026-12-12, Basis Needs you).
                 let title = format!("{} – {}", label(run[0]), label(run[run.len() - 1]));
-                n.borrow_mut().kids.push(Kid { id: id.clone(), title: title.clone(), hint: None, href: None });
+                n.borrow_mut().kids.push(Kid { id: id.clone(), title: title.clone(), hint: None, href: None, acts: None });
                 let mp = with(path, &id);
                 let m = self.put(&mp, Node { title: title.clone(), trail: trail.clone(), ..Default::default() });
                 self.chunk(&m, run, &mp, with(&trail, &title));
@@ -455,12 +483,12 @@ impl Folder<'_> {
             if let (Some(me), Some(href)) = (&self.opts.self_id, &href) {
                 if js::self_link(me, href) {
                     let title = format!("{}: back to the top", js::drop_paren(&lab));
-                    n.borrow_mut().kids.push(Kid { id, title, hint, href: Some("#/".into()) });
+                    n.borrow_mut().kids.push(Kid { id, title, hint, href: Some("#/".into()), acts: None });
                     continue;
                 }
             }
             let hint = hint.filter(|h| *h != lab);
-            n.borrow_mut().kids.push(Kid { id: id.clone(), title: lab, hint, href: None });
+            n.borrow_mut().kids.push(Kid { id: id.clone(), title: lab, hint, href: None, acts: intent_acts(k) });
             self.walk(k, &with(path, &id), trail.clone());
         }
     }
@@ -482,8 +510,15 @@ impl Folder<'_> {
     }
 }
 
-/// fold.ts `fold`: the object as fold nodes, in the order fold.ts writes them (Map insertion order).
+/// fold.ts `fold`: the object as fold nodes, in the order fold.ts writes them (Map insertion order). A document folded raw draws
+/// none of its own intent verdicts (needs.rs `unsigned`): only [`needs::fold_live`] draws the live list's, in the same call that read
+/// it (Codex REFUSE on fold-core#70 at 615e4b0; Consolidator ruling: strip, then overlay, in one core call).
 pub fn fold(root: &Value, opts: &FoldOpts) -> Vec<(String, Node)> {
+    fold_drawn(&needs::unsigned(root), opts)
+}
+
+/// [`fold`] of a root whose verdicts are already the live overlay's: only [`needs::fold_live`] calls it.
+pub(crate) fn fold_drawn(root: &Value, opts: &FoldOpts) -> Vec<(String, Node)> {
     let tz = s(get(root, "meta").and_then(|m| get(m, "timeZone")));
     let mut f = Folder {
         opts,
@@ -770,6 +805,9 @@ fn source_into(out: &mut Map<String, Value>, from: &str, read: &dyn Fn(&str) -> 
     if src.is_null() {
         return Err("null is not an object (evaluating 'src.kids')".into());
     }
+    // Nothing a source file inlines carries an intent verdict: only the live overlay's are drawn (needs.rs `unsigned`; Codex REFUSE
+    // on fold-core#70 at 615e4b0, finding 1: the viewer folds `from` files raw after the overlay).
+    let src = crate::needs::unsigned(&src);
     let mut kids = spread(out.get("kids"), "out.kids")?;
     kids.extend(spread(get(&src, "kids"), "src.kids")?);
     kids.extend(spread(get(&src, "sections"), "src.sections")?);

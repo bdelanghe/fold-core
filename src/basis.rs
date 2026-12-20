@@ -46,7 +46,18 @@ impl Doc {
     /// Folds `root` (a page, deck or Markdown document as fold() takes it); `zone` is the reader's IANA zone.
     pub fn new(root: &Value, zone: Option<String>) -> Result<Doc, String> {
         let opts = FoldOpts { local_time_zone: zone.clone(), ..FoldOpts::default() };
-        let nodes = fold(root, &opts)
+        Doc::of(fold(root, &opts), zone)
+    }
+
+    /// [`Doc::new`] with Needs you read live from `live` (`{needs?, error?, now}`) in the same call (needs.rs `fold_live`): the only
+    /// way a Doc shows the live list's verdicts.
+    pub fn live(root: &Value, live: &Value, zone: Option<String>) -> Result<Doc, String> {
+        let opts = FoldOpts { local_time_zone: zone.clone(), ..FoldOpts::default() };
+        Doc::of(crate::needs::fold_live(root, live, &opts)?, zone)
+    }
+
+    fn of(folds: Vec<(String, crate::Node)>, zone: Option<String>) -> Result<Doc, String> {
+        let nodes = folds
             .into_iter()
             .map(|(id, n)| serde_json::to_value(n).map(|v| (id, v)).map_err(|e| e.to_string()))
             .collect::<Result<_, _>>()?;
@@ -139,6 +150,18 @@ fn links_in(ax: &Value, links: &mut Vec<(bool, String)>, acts: &mut Vec<(String,
     }
 }
 
+/// [`spoken`], but for the words of any form under `ax`: those are its act line's.
+fn spoken_but_forms(ax: &Value) -> Vec<String> {
+    fn strip(ax: &Value) -> Value {
+        let mut v = ax.clone();
+        if let Some(cs) = v.get_mut("children").and_then(Value::as_array_mut) {
+            *cs = cs.iter().filter(|c| c.get("role").and_then(Value::as_str) != Some("form")).map(strip).collect();
+        }
+        v
+    }
+    spoken(&strip(ax))
+}
+
 /// A fold's accessibility tree (ax.rs `ax_of`, fold links as [`FOLD`] paths) as text.
 fn text_of(ax: &Value, path: &[String]) -> String {
     let mut out = format!("@ {}\n", if path.is_empty() { "/".to_string() } else { path_text(path) });
@@ -151,12 +174,18 @@ fn text_of(ax: &Value, path: &[String]) -> String {
                 for row in kids(&c) {
                     let (mut links, mut acts) = (vec![], vec![]);
                     links_in(&row, &mut links, &mut acts);
-                    if !acts.is_empty() {
+                    let act_line = (!acts.is_empty()).then(|| {
                         let each: Vec<String> = acts.iter().map(|(n, id)| format!("{n} [{id}]")).collect();
-                        out += &format!("act: {}\n", each.join(" · "));
+                        format!("act: {}\n", each.join(" · "))
+                    });
+                    // a row of acts alone is its act line; a row that goes somewhere and carries acts (an Approvals row's two
+                    // passkey verdicts, ax.rs `row_acts`) is its own line, its forms' names left out, then its act line
+                    let goes = links.iter().any(|(_, h)| !h.is_empty());
+                    if let (Some(line), false) = (&act_line, goes) {
+                        out += line;
                         continue;
                     }
-                    let mut words = spoken(&row);
+                    let mut words = spoken_but_forms(&row);
                     words.dedup();
                     if words.is_empty() {
                         continue;
@@ -168,6 +197,7 @@ fn text_of(ax: &Value, path: &[String]) -> String {
                         Some((false, h)) => out += &format!("  ↗ {h}\n"),
                         None => out += "\n",
                     }
+                    out += act_line.as_deref().unwrap_or("");
                 }
             }
             _ => {

@@ -6,6 +6,7 @@
 //   html(tree) -> that tree's HTML (fold-dom.js toDom, as text: src/html.rs), as goldens/html/<case>.html.json holds it
 //   site({nodes, source, base?, localTimeZone?}) -> every fold as a whole page at its real path (src/page.rs), as goldens/pages holds them
 //   needs({root, needs?, error?, now}) -> the root with Needs you read live (src/needs.rs): fold serve's needs.json as Approvals, first
+//     ({root, live: false, now}: a site with no live list, the root with no verdict of its own: src/needs.rs `unsigned`)
 //   rotor.init/key/kinds/row -> the rotor and yank (ax-rebuild briefs/rotor-yank-core.md §6), as goldens/rotor-yank/ holds them
 export type Folds = [string, Record<string, unknown>][];
 export type FoldInput = { root: unknown; files?: Record<string, string>; opts?: Record<string, unknown> };
@@ -42,7 +43,7 @@ export function offset(zone: string, ms: number): number | null {
 export type AxInput = { node: unknown; path: string[]; mode: "folds" | "slides"; href: "walk" | "viewer"; localTimeZone?: string };
 export type SiteInput = { nodes: Folds | Record<string, unknown>; source: string; base?: string; localTimeZone?: string };
 export type Page = { id: string; mode: "folds" | "slides"; href: string; file?: string; html?: string; error?: string };
-export type NeedsInput = { root: unknown; needs?: unknown; error?: string; now: number };
+export type NeedsInput = { root: unknown; needs?: unknown; error?: string; live?: false; now: number };
 export type Ax = { role: string; name?: string; children?: Ax[]; [k: string]: unknown };
 
 // The rotor and yank: pure over the host's tree; the host keeps the state between keys and performs the effects.
@@ -78,10 +79,22 @@ export function rotorOver(call: (input: unknown) => any): Rotor {
 
 export async function core(wasm: BufferSource): Promise<{ fold: (input: FoldInput) => Folds; walk: (input: WalkInput) => WalkOutput; ax: (input: AxInput) => Ax; html: (tree: Ax) => string; site: (input: SiteInput) => Page[]; needs: (input: NeedsInput) => unknown; rotor: Rotor }> {
   type Call = (p: number, n: number) => bigint;
-  let x: { memory: WebAssembly.Memory; alloc(n: number): number; dealloc(p: number, n: number): void; fold_json: Call; walk_json: Call; ax_json: Call; html_json: Call; site_json: Call; needs_json: Call; rotor_json: Call };
+  let x: { memory: WebAssembly.Memory; alloc(n: number): number; dealloc(p: number, n: number): void; seal_key(p: number, n: number): number; fold_json: Call; walk_json: Call; ax_json: Call; html_json: Call; site_json: Call; needs_json: Call; rotor_json: Call };
   const tz_offset = (p: number, n: number, ms: number) => offset(new TextDecoder().decode(new Uint8Array(x.memory.buffer, p, n)), ms) ?? -2147483648;
   const { instance } = await WebAssembly.instantiate(wasm, { fold_core: { tz_offset } });
   x = instance.exports as unknown as typeof x;
+  // this instance's seal key (src/needs.rs `signs`; Consolidator ruling on fold-core#70 at 4019b92: the seal): 32 random bytes, given
+  // once, kept by nobody here. Without it the module draws no verdict on an intent.
+  {
+    const key = crypto.getRandomValues(new Uint8Array(32));
+    const p = x.alloc(32);
+    new Uint8Array(x.memory.buffer, p, 32).set(key);
+    const took = x.seal_key(p, 32);
+    new Uint8Array(x.memory.buffer, p, 32).fill(0);
+    x.dealloc(p, 32);
+    key.fill(0);
+    if (took !== 1) throw new Error("fold-core: the module refused its seal key");
+  }
   const call = (f: Call, input: unknown) => {
     const bytes = new TextEncoder().encode(JSON.stringify(input));
     const p = x.alloc(bytes.length);

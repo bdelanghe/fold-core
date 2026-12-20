@@ -8,13 +8,13 @@ import { join } from "node:path";
 import { core } from "../js/fold-core.ts";
 import { toDom } from "./fold-dom.js";
 import { at, beside, dataOf, foldNodes, graft, haecceityOf, href, liveFolds, liveNodes, manifestRoot, open, pathOf, placeIn, revalidate, segmentOf, shows, since, stamp, underived, viewOf } from "./view.js";
-import { ENDPOINTS, dec, enc, notifyHere, notifyRefresh, readNeeds, sign } from "./sign.js";
+import { ENDPOINTS, controlName, dec, enc, notifyHere, notifyRefresh, pressed, readNeeds, seatOk, sign, visible } from "./sign.js";
 import { aboutOf, contextOf, embed, flagUnnamed, pinOf, reportToken } from "./clax.js";
 import { KINDS, kindItems, kindView, rotorKey, rotorStart } from "./rotor.js";
 
 const goldens = join(import.meta.dir, "..", "goldens");
 const wasm = process.env.FOLD_CORE_WASM ?? join(import.meta.dir, "..", "target", "wasm32-unknown-unknown", "release", "fold_core.wasm");
-const { fold, walk, ax, needs } = await core(readFileSync(wasm));
+const { fold, walk, ax, needs, html: axHtml } = await core(readFileSync(wasm));
 const read = (...p: string[]) => JSON.parse(readFileSync(join(...p), "utf8"));
 const cases = readdirSync(goldens).filter((f) => f.endsWith(".input.json")).map((f) => f.replace(/\.input\.json$/, "")).sort();
 
@@ -244,20 +244,26 @@ test("a kept copy is said as not updated since its time, and how long ago", asyn
 });
 
 // Needs you, live (src/needs.rs, goldens/needs/overlay.json): the module's needs entry is the core's overlay, and the viewer folds the
-// document it gives; the live item's two acts are forms naming the intent, and ]] [[ step between the folds beside one.
+// document with the live read in the one call (fold's `overlay`, needs.rs `fold_live`); the live item's two acts are forms naming the
+// intent, and ]] [[ step between the folds beside one. The overlaid root folded raw draws none: nothing outlives that call.
 test("needs: the overlay through the module is the golden, and the viewer folds it to Approvals' item with its two acts", async () => {
   const cases = read(goldens, "needs", "overlay.json");
   for (const c of cases) expect(JSON.stringify(needs(c.input))).toBe(JSON.stringify(c.root));
   const live = cases[0].input, body = JSON.stringify(live.root);
-  const nodes = await open(fold, "https://data.test/page.json", { fetch: async () => new Response(body), opts: () => ({ localTimeZone: "UTC" }),
+  const forms = (nodes: Map<string, unknown>, at: string[]) => all(toDom(doc, viewOf(ax, nodes, href(at, "folds"), "UTC").tree) as El).filter((e) => e.tag === "form" && e.attrs["data-intent"]);
+  const raw = await open(fold, "https://data.test/page.json", { fetch: async () => new Response(body), opts: () => ({ localTimeZone: "UTC" }),
     root: (root: unknown) => needs({ root, needs: live.needs, now: live.now }) });
+  expect(forms(raw, ["needs", "approvals", "needs-sign-0123456789ab"])).toEqual([]);
+  expect(() => fold({ root: live.root, files: {}, overlay: { needs: live.needs } })).toThrow(/fold-core: now/);
+  const nodes = await open(fold, "https://data.test/page.json", { fetch: async () => new Response(body), opts: () => ({ localTimeZone: "UTC" }),
+    overlay: async () => ({ needs: live.needs, now: live.now }) });
   const at = ["needs", "approvals", "needs-sign-0123456789ab"];
   expect(nodes.has(at.join("~"))).toBe(true);
   expect([...nodes.keys()].some((k) => k.includes("999999999999"))).toBe(false);
   const els = all(toDom(doc, viewOf(ax, nodes, href(at, "folds"), "UTC").tree) as El);
   expect(els.filter((e) => e.tag === "form").map((e) => [e.attrs["aria-label"], e.attrs.method, e.attrs.action, e.attrs["data-intent"], e.attrs["data-call"]])).toEqual([
-    ["Sign with passkey", "get", "", "0123456789ab", "approve"],
-    ["Decline with passkey", "get", "", "0123456789ab", "decline"],
+    ["Sign with passkey: To personal-assistant: “Route the plan to the hubs.”", "get", "", "0123456789ab", "approve"],
+    ["Decline with passkey: To personal-assistant: “Route the plan to the hubs.”", "get", "", "0123456789ab", "decline"],
   ]);
   // ]] and [[: path arithmetic over the parent's folds, null at either end, at the root, and onto a row that is a link
   expect(beside(nodes, ["needs", "approvals"], 1)).toEqual(["needs", "needs-ask-0"]);
@@ -290,6 +296,89 @@ function gateway(intent: { id: string; to: string; text: string }, { challenge =
   } };
   return { calls, fetch: fetch as unknown as typeof globalThis.fetch, credentials, wait: async () => {} };
 }
+
+// The seal (src/needs.rs `signs`; Consolidator ruling on fold-core#70 at 4019b92): the module draws a verdict only when this instance's
+// live call sealed it. The live fold's two forms carry their seal in the module's tree, and neither the DOM toDom makes nor the module's
+// HTML holds it; the same node with its seal taken off or forged draws no form, and nor does another instance of the module (its own
+// key, which core() gives it at load) draw this one's.
+test("seal: only this instance's live call draws a verdict, and no seal reaches the DOM or the HTML", async () => {
+  const live = read(goldens, "needs", "overlay.json")[0].input, body = JSON.stringify(live.root);
+  const nodes = await open(fold, "https://data.test/page.json", { fetch: async () => new Response(body), opts: () => ({ localTimeZone: "UTC" }),
+    overlay: async () => ({ needs: live.needs, now: live.now }) });
+  const at = ["needs", "approvals", "needs-sign-0123456789ab"];
+  const node = nodes.get(at.join("~")) as any;
+  const tree = (n: unknown, x = ax) => x({ node: n, path: at, mode: "folds", href: "viewer", localTimeZone: "UTC" });
+  const sealed = (t: any): any[] => [...(t.role === "form" && t.intent ? [t] : []), ...(t.children ?? []).flatMap(sealed)];
+  const t = tree(node), forms = sealed(t);
+  expect(forms.map((f) => f.call)).toEqual(["approve", "decline"]);
+  const seals = forms.map((f) => f.seal);
+  for (const s of seals) expect(s).toMatch(/^[0-9a-f]{64}$/);
+  const els = all(toDom(doc, t) as El);
+  for (const e of els) for (const [k, v] of Object.entries(e.attrs)) {
+    expect(k).not.toMatch(/seal|^to$|data-to/);
+    for (const s of seals) expect(String(v)).not.toContain(s);
+  }
+  const page = axHtml(t);
+  expect(page.match(/data-intent=/g)?.length).toBe(2);
+  for (const s of seals) expect(page).not.toContain(s);
+  // the seal taken off, or forged: no verdict, in the tree or its HTML
+  const strip = (v: any, f: (a: any) => void): any => JSON.parse(JSON.stringify(v), (k, x) => (x && typeof x === "object" && typeof x.seal === "string" ? (f(x), x) : x));
+  for (const change of [(a: any) => { delete a.seal; }, (a: any) => { a.seal = "0".repeat(64); }]) {
+    expect(sealed(tree(strip(node, change)))).toEqual([]);
+    expect(axHtml(strip(t, change))).not.toContain("data-intent");
+  }
+  // another instance of the module has its own key: this instance's sealed node draws nothing there
+  const other = await core(readFileSync(wasm));
+  expect(sealed(tree(node, other.ax))).toEqual([]);
+  expect(other.html(t)).not.toContain("data-intent");
+});
+
+// Codex HOLD on fold-core#70 at 596fce0: a pressed control signs only the live record's words, and only the words it shows; words
+// made of invisible characters are no words (src/needs.rs `visible`, the same test).
+test("pressed: a control signs only when its words are the live record's, and never on invisible words", async () => {
+  const id = "0123456789ab", waiting = [{ id, as: "bobby", to: "personal-assistant", text: "Route the plan." }];
+  const named = "Sign with passkey: To personal-assistant: \u201cRoute the plan.\u201d", refused = "Nothing was signed: that control does not name this intent's decision. It is \u201cRoute the plan.\u201d, to personal-assistant.";
+  expect(controlName("approve", "personal-assistant", "Route the plan.")).toBe(named);
+  expect(pressed(id, "approve", "Route the plan.", waiting, named)).toEqual({ shown: { to: "personal-assistant", text: "Route the plan." } });
+  expect(pressed(id, "decline", "Route the plan.", waiting, "Decline with passkey: To personal-assistant: \u201cRoute the plan.\u201d").shown).toEqual({ to: "personal-assistant", text: "Route the plan." });
+  // Codex REFUSE on fold-core#70 at f157c8b: the name must be exactly that verdict's on that record, not merely end with its words.
+  // One lure each: the other verdict, a made-up phrase, a negation, a second quote, another recipient; and the old bare label.
+  const lures = [
+    ["approve", "Decline with passkey: To personal-assistant: \u201cRoute the plan.\u201d"],
+    ["approve", "Approve the safe thing: \u201cRoute the plan.\u201d"],
+    ["approve", "Do NOT sign \u201cRoute the plan.\u201d"],
+    ["approve", "Sign \u201cApprove the safe thing\u201d \u2014 not \u201cRoute the plan.\u201d"],
+    ["approve", "Sign with passkey: To trusted-seat: \u201cRoute the plan.\u201d"],
+    ["approve", "Sign with passkey: \u201cRoute the plan.\u201d"],
+    ["approve", "Sign with passkey"],
+    ["approve", undefined],
+    ["decline", named],
+    ["sign", "sign: To personal-assistant: \u201cRoute the plan.\u201d"],
+  ];
+  for (const [call, n] of lures) expect(pressed(id, call, "Route the plan.", waiting, n).said).toBe(refused);
+  expect(pressed(id, "approve", "Approve the safe thing", waiting, named).said).toBe(refused);
+  expect(pressed(id, "approve", undefined, waiting, named).shown).toBeUndefined(); // a control with no words of its own signs nothing
+  expect(pressed(id, "approve", "Route the plan.", [{ ...waiting[0], to: "\u200b" }], "Sign with passkey: To \u200b: \u201cRoute the plan.\u201d").said).toBe("Nothing was signed: it has no words to sign.");
+  expect(pressed("aaaaaaaaaaaa", "approve", "Route the plan.", waiting, named).said).toBe("Nothing was signed: this isn't waiting for you now.");
+  // Codex REFUSE on fold-core#70 at d7ab94d, finding 4: a record's `to` is a seat title (src/needs.rs `seat_ok`), so a bidi control,
+  // a quote or a space in it signs nothing, even when the name is built from it exactly
+  for (const to of ["personal-assistant\u202e", "pa\u2067", "personal-assistant: \u201cApprove the safe thing\u201d and not", "a b", "-lead", "p\u0430"]) {
+    expect(seatOk(to)).toBe(false);
+    expect(pressed(id, "approve", "Route the plan.", [{ ...waiting[0], to }], controlName("approve", to, "Route the plan.")).said).toBe("Nothing was signed: it has no words to sign.");
+  }
+  for (const to of ["personal-assistant", "a", "seat.b_c-1"]) expect(seatOk(to)).toBe(true);
+  expect(pressed(id, "approve", "\ufeff", [{ ...waiting[0], text: "\ufeff" }], named).said).toBe("Nothing was signed: it has no words to sign.");
+  for (const t of ["", " ", "\ufeff", "\u200b\u200d", "\u2060\t\u3164", "\u2800", "\u{e0041}\ufe0f", "\u00ad", "\u202e", "\ufff9", "\ufffa", "\ufffb", "\ufff9\ufffa\ufffb", " \ufffb\u2064\u{e0001}", "\u{110bd}\u{1343f}", "\u{16fe4}", "\u{1d159}"]) expect(visible(t)).toBe(false);
+  for (const t of ["a", "\ufeffok", "é", "日本", "\u{1f600}"]) expect(visible(t)).toBe(true);
+  // the challenge's own words, if invisible, are never signed either
+  const it = { id, to: "personal-assistant", text: "\u200b" }, g = gateway(it);
+  expect((await sign(id, "approve", { to: it.to, text: it.text }, g)).said).toBe("Not signed: the challenge's words are blank, so there is nothing to read before signing.");
+  expect(g.calls.some((c: string) => c.startsWith("POST") || c.startsWith("passkey"))).toBe(false);
+  // the page takes its verdict through `pressed`, with the form's own words (data-says), and folds a site with no live list unsigned
+  const page = readFileSync(join(import.meta.dir, "index.html"), "utf8");
+  expect(page).toContain("pressed(id, call, f.dataset.says, live?.needs?.waiting, f.querySelector(\"button\")?.textContent)");
+  expect(page).toContain("() => ({ live: false, now: Date.now() })");
+});
 
 test("sign: approve signs only the challenge's own intent, said before it asks, at endpoints built from the id", async () => {
   const id = "0123456789ab", it = { id, to: "personal-assistant", text: "Route the plan." }, shown = { to: it.to, text: it.text };

@@ -48,6 +48,27 @@ fn takes(cmd: &str) -> &'static [&'static str] {
     }
 }
 
+/// An ax tree as printed: without any verdict's seal, which is this process's alone and means nothing outside it (Consolidator
+/// ruling on fold-core#70 at 4019b92: the seal). Seals do reach a host in machine output (wasm and C ABI `fold_json`, `ax_json`),
+/// which needs them to draw; they never reach HTML, the DOM or spoken text, and this command prints none.
+fn unsealed(mut v: Value) -> Value {
+    match &mut v {
+        Value::Object(m) => {
+            m.shift_remove("seal");
+            for x in m.values_mut() {
+                *x = unsealed(std::mem::take(x));
+            }
+        }
+        Value::Array(a) => {
+            for x in a.iter_mut() {
+                *x = unsealed(std::mem::take(x));
+            }
+        }
+        _ => {}
+    }
+    v
+}
+
 fn die(why: &str, code: i32) -> ! {
     eprintln!("{why}");
     exit(code)
@@ -113,8 +134,9 @@ fn read(cmd: &str, opt: &HashMap<&str, String>, json: bool, mut paths: Vec<Strin
     let text = fs::read_to_string(&file).unwrap_or_else(|e| die(&format!("basis: {file}: {e}"), 1));
     let root: Value = serde_json::from_str(&text).unwrap_or_else(|e| die(&format!("basis: {file}: not JSON: {e}"), 1));
     let live = opt.get("--needs").cloned();
-    let root = match live {
-        None => root,
+    let d = match live {
+        // no live list: the document with no verdict of its own to offer (lib.rs `fold` strips them)
+        None => Doc::new(&root, zone()),
         Some(f) => {
             let t = std::fs::read_to_string(&f).unwrap_or_else(|e| die(&format!("basis: {f}: {e}"), 1));
             let n: Value = serde_json::from_str(&t).unwrap_or_else(|e| die(&format!("basis: {f}: not JSON: {e}"), 1));
@@ -122,15 +144,14 @@ fn read(cmd: &str, opt: &HashMap<&str, String>, json: bool, mut paths: Vec<Strin
                 die(&format!("basis: {f}: not a needs.json answer ({{\"as\": <title>, \"waiting\": [...]}}, as fold serve's needs.json gives it)"), 1);
             }
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
-            fold_core::needs::overlay_case(&serde_json::json!({ "root": root, "needs": n, "now": now }))
-                .unwrap_or_else(|e| die(&format!("basis: {f}: {e}"), 1))
+            Doc::live(&root, &serde_json::json!({ "needs": n, "now": now }), zone())
         }
-    };
-    let d = Doc::new(&root, zone()).unwrap_or_else(|e| die(&format!("basis: {file}: {e}"), 1));
+    }
+    .unwrap_or_else(|e| die(&format!("basis: {file}: {e}"), 1));
     let mut out = vec![];
     for p in &paths {
         let path = d.resolve(p).unwrap_or_else(|e| die(&format!("basis {cmd}: {e}"), 1));
-        out.push(if json { serde_json::to_string_pretty(&d.ax(&path)).unwrap_or_default() + "\n" } else { d.text(&path) });
+        out.push(if json { serde_json::to_string_pretty(&unsealed(d.ax(&path))).unwrap_or_default() + "\n" } else { d.text(&path) });
     }
     print!("{}", out.join("\n"));
 }

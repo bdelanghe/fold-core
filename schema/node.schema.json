@@ -79,6 +79,11 @@
         },
         "href": {
           "type": "string"
+        },
+        "acts": {
+          "description": "The passkey verdicts on the intent this row is (src/needs.rs `intent_of`: Approve, Decline), in the item's act order, so its\nrow in the parent's list carries them as well as its own fold (Bobby 2026-12-20: \"action should always be embedded\"). Only\nthose acts: any other act is the fold's alone. Absent when the row is no intent's.",
+          "type": "array",
+          "items": true
         }
       },
       "required": [

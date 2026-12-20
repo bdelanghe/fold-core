@@ -59,9 +59,9 @@ const server = Bun.serve({
     return new Response("", { status: 404 });
   },
 });
-const { fold, needs } = await core(readFileSync(join(viewer, "fold_core.wasm")));
-// the fleet's page as the viewer folds it: with Needs you read live
-const nodes = new Map(fold({ root: needs({ root: input.root, needs: { as: "bobby", waiting }, now: Date.now() }), files: {}, opts: { localTimeZone: "UTC" } }));
+const { fold } = await core(readFileSync(join(viewer, "fold_core.wasm")));
+// the fleet's page as the viewer folds it: with Needs you read live, in the same call (src/needs.rs `fold_live`)
+const nodes = new Map(fold({ root: input.root, files: {}, overlay: { needs: { as: "bobby", waiting }, now: Date.now() }, opts: { localTimeZone: "UTC" } }));
 const root = nodes.get("root") as { title: string; kids: { id: string }[] };
 const places = [["root", root], ...[root.kids[0]].filter(Boolean).map((k) => [k.id, nodes.get(k.id)])] as [string, { title: string; kids?: unknown[] }][];
 
@@ -243,7 +243,7 @@ async function signs(w: number, h: number) {
 }
 {
   const r = await signs(390, 844);
-  const ok = r.ready && JSON.stringify(r.forms) === JSON.stringify(["Sign with passkey", "Decline with passkey"]) && r.approved && r.asked === "1,2,3 required"
+  const ok = r.ready && JSON.stringify(r.forms) === JSON.stringify(["Sign with passkey: To personal-assistant: “Route the plan to the hubs.”", "Decline with passkey: To personal-assistant: “Route the plan to the hubs.”"]) && r.approved && r.asked === "1,2,3 required"
     && r.stepped && r.declined && !r.groups.includes("Approvals") && waiting.length === 0
     && r.empty === "No notices" && r.still.every((x: string) => x === r.still[0])
     && JSON.stringify(seen) === JSON.stringify(["GET /approve/v1/challenge/0123456789ab", "POST /approve/v1/assertion/0123456789ab application/json", "GET /approve/v1/decline/0a0a0a0a0a0a", "POST /approve/v1/decline/0a0a0a0a0a0a application/json"]);
