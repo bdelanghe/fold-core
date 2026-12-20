@@ -10,6 +10,21 @@
 // what the item showed, or when a decline's challenge does not say it is one. The endpoints are built from the intent's id (12 hex,
 // chitin's), never taken from a document. The seats (and chitin, for a decline) verify the assertion; nothing here holds a key.
 
+/** Whether `t` has a character a reader can see: not only whitespace, controls, default-ignorable code points (U+FEFF, U+200B,
+ * U+2060, the Hangul fillers) or U+2800 (src/needs.rs `visible`: the same test). Nothing is signed on words nobody can read. */
+export const visible = (t) => typeof t === "string" && /[^\s\p{Cc}\p{Default_Ignorable_Code_Point}\u2800]/u.test(t);
+/**
+ * What a pressed control on intent `id`, showing the words `says` (its form's data-says: src/ax.rs act_form), may sign, from the live
+ * list `waiting` (needs.json's): `{shown: {to, text}}` when that intent waits and its record's words are the ones the control shows,
+ * else `{said}`, why nothing is signed. A control never signs other words than it shows (Codex HOLD on fold-core#70 at 596fce0).
+ */
+export function pressed(id, says, waiting) {
+  const w = (Array.isArray(waiting) ? waiting : []).find((x) => x?.id === id);
+  if (!w) return { said: "Nothing was signed: this isn't waiting for you now." };
+  if (typeof w.text !== "string" || !visible(w.text)) return { said: "Nothing was signed: it has no words to sign." };
+  if (says !== w.text) return { said: `Nothing was signed: the words on that control are not this intent's. It says “${w.text}”.` };
+  return { shown: { to: w.to, text: w.text } };
+}
 /** chitin's intent id (pending.ts `ID`). */
 export const intentOk = (id) => typeof id === "string" && /^[0-9a-f]{12}$/.test(id);
 /** Each verdict's challenge and assertion paths (src/needs.rs `endpoints`: the same table). */
@@ -65,6 +80,7 @@ export async function sign(id, verdict, shown, { fetch = globalThis.fetch, crede
     const it = c.intent ?? {}, h = hOf(c);
     if (it.id !== undefined && it.id !== id) throw "the challenge is for another intent";
     if (typeof it.text !== "string" || typeof it.to !== "string" || !h) throw "the challenge did not say what it signs";
+    if (!visible(it.text) || !visible(it.to)) throw "the challenge's words are blank, so there is nothing to read before signing";
     if (it.to !== shown?.to || it.text !== shown?.text) return { ok: false, changed: true, said: `${not}: this changed since you opened it. Read it again: to ${it.to}, “${it.text}”.` };
     say(`${VERB[verdict]} for ${it.to}, #${h}: “${it.text}”. Your passkey asks next.`);
     const pk = c.publicKey;

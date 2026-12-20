@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { core } from "../js/fold-core.ts";
 import { toDom } from "./fold-dom.js";
 import { at, beside, dataOf, foldNodes, graft, haecceityOf, href, liveFolds, liveNodes, manifestRoot, open, pathOf, placeIn, revalidate, segmentOf, shows, since, stamp, underived, viewOf } from "./view.js";
-import { ENDPOINTS, dec, enc, notifyHere, notifyRefresh, readNeeds, sign } from "./sign.js";
+import { ENDPOINTS, dec, enc, notifyHere, notifyRefresh, pressed, readNeeds, sign, visible } from "./sign.js";
 import { aboutOf, contextOf, embed, flagUnnamed, pinOf, reportToken } from "./clax.js";
 import { KINDS, kindItems, kindView, rotorKey, rotorStart } from "./rotor.js";
 
@@ -290,6 +290,27 @@ function gateway(intent: { id: string; to: string; text: string }, { challenge =
   } };
   return { calls, fetch: fetch as unknown as typeof globalThis.fetch, credentials, wait: async () => {} };
 }
+
+// Codex HOLD on fold-core#70 at 596fce0: a pressed control signs only the live record's words, and only the words it shows; words
+// made of invisible characters are no words (src/needs.rs `visible`, the same test).
+test("pressed: a control signs only when its words are the live record's, and never on invisible words", async () => {
+  const id = "0123456789ab", waiting = [{ id, as: "bobby", to: "personal-assistant", text: "Route the plan." }];
+  expect(pressed(id, "Route the plan.", waiting)).toEqual({ shown: { to: "personal-assistant", text: "Route the plan." } });
+  expect(pressed(id, "Approve the safe thing", waiting).said).toBe("Nothing was signed: the words on that control are not this intent's. It says “Route the plan.”.");
+  expect(pressed(id, undefined, waiting).shown).toBeUndefined(); // a control with no words of its own signs nothing
+  expect(pressed("aaaaaaaaaaaa", "Route the plan.", waiting).said).toBe("Nothing was signed: this isn't waiting for you now.");
+  expect(pressed(id, "\ufeff", [{ ...waiting[0], text: "\ufeff" }]).said).toBe("Nothing was signed: it has no words to sign.");
+  for (const t of ["", " ", "\ufeff", "\u200b\u200d", "\u2060\t\u3164", "\u2800", "\u{e0041}\ufe0f", "\u00ad", "\u202e"]) expect(visible(t)).toBe(false);
+  for (const t of ["a", "\ufeffok", "é", "日本", "\u{1f600}"]) expect(visible(t)).toBe(true);
+  // the challenge's own words, if invisible, are never signed either
+  const it = { id, to: "personal-assistant", text: "\u200b" }, g = gateway(it);
+  expect((await sign(id, "approve", { to: it.to, text: it.text }, g)).said).toBe("Not signed: the challenge's words are blank, so there is nothing to read before signing.");
+  expect(g.calls.some((c: string) => c.startsWith("POST") || c.startsWith("passkey"))).toBe(false);
+  // the page takes its verdict through `pressed`, with the form's own words (data-says), and folds a site with no live list unsigned
+  const page = readFileSync(join(import.meta.dir, "index.html"), "utf8");
+  expect(page).toContain("pressed(id, f.dataset.says, live?.needs?.waiting)");
+  expect(page).toContain("needs({ root, live: false, now: Date.now() })");
+});
 
 test("sign: approve signs only the challenge's own intent, said before it asks, at endpoints built from the id", async () => {
   const id = "0123456789ab", it = { id, to: "personal-assistant", text: "Route the plan." }, shown = { to: it.to, text: it.text };

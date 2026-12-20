@@ -79,7 +79,7 @@ import { core } from "./fold-core.js";
 import { KINDS, kindView, rotorKey, rotorStart } from "./rotor.js";
 import { toDom, liveLine } from "./fold-dom.js";
 import { at, beside, dataOf, docId, foldNodes, graft, haecceityOf, href as link, liveFolds, liveNodes, manifestRoot, modeOf, open, pathOf, registerWebMcp, shows, since, stamp, viewOf } from "./view.js";
-import { ENDPOINTS, intentOk, notifyHere, notifyRefresh, readNeeds, sign } from "./sign.js";
+import { ENDPOINTS, intentOk, notifyHere, notifyRefresh, pressed, readNeeds, sign } from "./sign.js";
 import { embed } from "./clax.js";
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const meta = document.querySelector('meta[name="fold-data"]');
@@ -250,7 +250,8 @@ async function load() {
     const reading = needsUrl ? readNeeds(needsUrl) : null;
     // each live node's data in its fold (graft), and each such fold says its node's source and time (stamp)
     const held = folds?.nodes() ?? [];
-    const withNeeds = reading ? async (root) => { live = await reading; return needs({ root, ...live, now: Date.now() }); } : (root) => root;
+    // with no live list here, the document still offers no verdict of its own (src/needs.rs `unsigned`): only the live list's are signed
+    const withNeeds = reading ? async (root) => { live = await reading; return needs({ root, ...live, now: Date.now() }); } : (root) => needs({ root, live: false, now: Date.now() });
     // and each fold read by reference in its slot (a manifest read as the document is its placeholders first)
     const top = async (root) => {
       const r = root?.["@type"] === "FoldManifest" ? manifestRoot(root) : root;
@@ -320,8 +321,10 @@ document.addEventListener("submit", async (e) => {
   f.setAttribute("aria-busy", "true");
   let r;
   if (Object.hasOwn(ENDPOINTS, call)) {
-    const shown = (live?.needs?.waiting ?? []).find((w) => w.id === id);
-    r = shown ? await sign(id, call, { to: shown.to, text: shown.text }, { say: tell }) : { ok: false, changed: true, said: "Nothing was signed: this isn't waiting for you now." };
+    // the control's own words (src/ax.rs act_form `says`, from the intent's record) must be the live record's for that intent: a control
+    // never signs other words than it shows (Codex HOLD on fold-core#70 at 596fce0; sign.js `pressed`)
+    const p = pressed(id, f.dataset.says, live?.needs?.waiting);
+    r = p.shown ? await sign(id, call, p.shown, { say: tell }) : { ok: false, changed: true, said: p.said };
   } else { f.removeAttribute("aria-busy"); return; }
   f.removeAttribute("aria-busy");
   if (!r.ok && !r.changed) { tell(r.said); return; }

@@ -72,22 +72,13 @@ pub struct Kid {
     pub acts: Option<Vec<Value>>,
 }
 
-/// The intent verdicts among a source item's `act` and `acts`, for its row ([`Kid::acts`]), each with the item's text as its `says`:
-/// the words the verdict signs, which its row's button names (Codex HOLD on fold-core#70 at ba714ab: a sign control is never shown
-/// without the decision text it signs). None when it has none, or when the item has no text: then the verdicts stay in its fold.
+/// The intent verdicts among a source item's `act` and `acts`, for its row ([`Kid::acts`]), each with its own `says`: the words of
+/// the intent it signs, which needs.rs `item` sets from the live record and its row's button names (Codex HOLD on fold-core#70 at
+/// ba714ab: a sign control is never shown without the decision text it signs; at 596fce0: that text is the intent record's, never
+/// the item's, and never words nobody can see). A verdict without visible `says` is not one. None when there are none.
 fn intent_acts(k: &Value) -> Option<Vec<Value>> {
-    let says = get(k, "text").and_then(Value::as_str).filter(|t| !t.trim().is_empty())?;
     let all = get(k, "act").into_iter().chain(get(k, "acts").and_then(Value::as_array).into_iter().flatten());
-    let signs: Vec<Value> = all
-        .filter(|a| needs::intent_of(a).is_some())
-        .map(|a| {
-            let mut a = a.clone();
-            if let Some(m) = a.as_object_mut() {
-                m.insert("says".into(), says.into());
-            }
-            a
-        })
-        .collect();
+    let signs: Vec<Value> = all.filter(|a| needs::signs(a)).cloned().collect();
     (!signs.is_empty()).then_some(signs)
 }
 
@@ -184,6 +175,10 @@ fn act_of(act: Option<&Value>, own: bool) -> Option<Value> {
     m.insert("call".into(), a["call"].clone());
     m.insert("args".into(), args.clone());
     m.insert("label".into(), Value::String(label));
+    // a verdict's words (needs.rs `item`: the intent record's), which its control shows
+    if let Some(says) = get(a, "says").filter(|v| v.is_string()) {
+        m.insert("says".into(), says.clone());
+    }
     // fold-core's own too: one of `acts` keeps its typed field's spec (src/act.rs `input_of` says whether it is one it takes)
     if let Some(i) = get(a, "input").filter(|i| own && i.is_object()) {
         m.insert("input".into(), i.clone());

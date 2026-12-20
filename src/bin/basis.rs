@@ -114,7 +114,8 @@ fn read(cmd: &str, opt: &HashMap<&str, String>, json: bool, mut paths: Vec<Strin
     let root: Value = serde_json::from_str(&text).unwrap_or_else(|e| die(&format!("basis: {file}: not JSON: {e}"), 1));
     let live = opt.get("--needs").cloned();
     let root = match live {
-        None => root,
+        // no live list: the document with no verdict of its own to offer (src/needs.rs `unsigned`)
+        None => fold_core::needs::unsigned(&root),
         Some(f) => {
             let t = std::fs::read_to_string(&f).unwrap_or_else(|e| die(&format!("basis: {f}: {e}"), 1));
             let n: Value = serde_json::from_str(&t).unwrap_or_else(|e| die(&format!("basis: {f}: not JSON: {e}"), 1));

@@ -146,6 +146,10 @@ fn node(ax: &Value, n: &mut usize, row: Option<&str>) -> Result<(El, Option<Stri
         if let (Some(i), Some(c)) = (get(ax, "intent").and_then(Value::as_str), get(ax, "call").and_then(Value::as_str)) {
             e.attrs.push(("data-intent", i.to_string()));
             e.attrs.push(("data-call", c.to_string()));
+            // the words it signs, as shown: checked against the live record when it is pressed (index.html)
+            if let Some(w) = get(ax, "says").and_then(Value::as_str) {
+                e.attrs.push(("data-says", w.to_string()));
+            }
         }
         // a notification act (ax.rs act_form): its call
         if let Some(p) = get(ax, "push").and_then(Value::as_str) {

@@ -53,6 +53,49 @@ pub fn endpoints(id: &str, verdict: &str) -> Option<(String, String)> {
 /// The two verdicts a Needs-you item takes, in its acts' order: Enter runs the first.
 pub const VERDICTS: [(&str, &str); 2] = [("approve", "Sign with passkey"), ("decline", "Decline with passkey")];
 
+/// Whether `t` has a character a reader can see: not only whitespace, controls or default-ignorable code points (Unicode's
+/// Default_Ignorable_Code_Point, such as U+FEFF, U+200B, U+2060 and the Hangul fillers) or the blank braille pattern U+2800. A
+/// verdict is never offered on words nobody can read (Codex HOLD on fold-core#70 at 596fce0: "Invisible-only text such as U+FEFF
+/// still produces both verdicts"). viewer/sign.js `visible` is the same test.
+pub fn visible(t: &str) -> bool {
+    t.chars().any(|c| !c.is_whitespace() && !c.is_control() && !ignorable(c))
+}
+
+/// Unicode's Default_Ignorable_Code_Point (DerivedCoreProperties.txt), and U+2800.
+fn ignorable(c: char) -> bool {
+    matches!(c as u32,
+        0x00AD | 0x034F | 0x061C | 0x115F..=0x1160 | 0x17B4..=0x17B5 | 0x180B..=0x180F | 0x200B..=0x200F | 0x202A..=0x202E
+        | 0x2060..=0x206F | 0x2800 | 0x3164 | 0xFE00..=0xFE0F | 0xFEFF | 0xFFA0 | 0xFFF0..=0xFFF8 | 0x1BCA0..=0x1BCA3
+        | 0x1D173..=0x1D17A | 0xE0000..=0xE0FFF)
+}
+
+/// `v` with every passkey verdict on an intent ([`intent_of`]) taken off every `act` and `acts` in it, at any depth. A passkey
+/// control is only ever made here, from the live list's own record ([`item`]), so the words it shows are the words of the intent
+/// it signs; a document's own verdicts, whatever text they sit beside, are never shown (Codex HOLD on fold-core#70 at 596fce0:
+/// "Inline controls can display producer-supplied text while submission selects a different decision by intent ID").
+pub fn unsigned(v: &Value) -> Value {
+    let keep = |a: &&Value| intent_of(a).is_none();
+    match v {
+        Value::Array(a) => Value::Array(a.iter().map(unsigned).collect()),
+        Value::Object(m) => {
+            let mut o = Map::new();
+            for (k, x) in m {
+                match (k.as_str(), x) {
+                    ("act" | "acts", Value::Array(a)) => {
+                        o.insert(k.clone(), Value::Array(a.iter().filter(keep).map(unsigned).collect()));
+                    }
+                    ("act" | "acts", x) if intent_of(x).is_some() => {}
+                    _ => {
+                        o.insert(k.clone(), unsigned(x));
+                    }
+                }
+            }
+            Value::Object(o)
+        }
+        _ => v.clone(),
+    }
+}
+
 fn text<'a>(o: &'a Value, k: &str) -> Option<&'a str> {
     o.get(k).and_then(Value::as_str)
 }
@@ -67,7 +110,7 @@ pub fn waiting(pending: &Value, title: &str) -> Vec<Value> {
         .filter(|p| p.get("declined") == Some(&Value::Bool(false)) && p.get("expired") == Some(&Value::Bool(false)))
         .filter_map(|p| {
             let id = text(p, "id").filter(|i| intent_ok(i))?;
-            let to = text(p, "to").filter(|t| !t.trim().is_empty())?;
+            let to = text(p, "to").filter(|t| visible(t))?;
             let said = text(p, "text")?;
             let mut m = Map::new();
             m.insert("id".into(), id.into());
@@ -107,8 +150,10 @@ pub fn item(w: &Value, now_ms: i64) -> Value {
     m.insert("quoted".into(), true.into());
     m.insert("why".into(), format!("Waits for your signature. Queued by {by}; intent {id}{hash}.").into());
     // a verdict is never offered on no words (Codex HOLD on fold-core#70 at ba714ab: a sign control is never shown without the
-    // decision text it signs): an intent with a blank text is listed, says why, and carries no passkey act
-    let says = text(w, "text").is_some_and(|t| !t.trim().is_empty());
+    // decision text it signs; and at 596fce0, nor on words nobody can see): an intent with no visible text is listed, says why, and
+    // carries no passkey act
+    let said = text(w, "text").filter(|t| visible(t));
+    let says = said.is_some();
     let action = if says {
         "Approve or decline it with your passkey."
     } else {
@@ -123,7 +168,9 @@ pub fn item(w: &Value, now_ms: i64) -> Value {
     }
     let act = |(verdict, label): (&str, &str)| {
         let (c, a) = endpoints(id, verdict).unwrap_or_default();
-        json!({ "cap": "webauthn", "call": verdict, "label": label, "args": { "challenge": c, "assertion": a } })
+        // `says`: the record's own words, which every control for this verdict shows (ax.rs) and the viewer checks against the live
+        // record again when it is pressed (index.html), so what is shown is what the intent it signs says
+        json!({ "cap": "webauthn", "call": verdict, "label": label, "args": { "challenge": c, "assertion": a }, "says": said })
     };
     if says {
         m.insert("act".into(), act(VERDICTS[0]));
@@ -151,6 +198,12 @@ pub fn intent_of(act: &Value) -> Option<(String, &'static str)> {
     (endpoints(id, verdict)? == (c.to_string(), text(args, "assertion")?.to_string())).then(|| (id.to_string(), verdict))
 }
 
+/// Whether `act` is a verdict on an intent that may be shown: one [`intent_of`] names, carrying visible words (`says`, set by
+/// [`item`] from the intent's record). Every control on an intent is one of these (ax.rs), so none is shown without its words.
+pub fn signs(act: &Value) -> bool {
+    intent_of(act).is_some() && text(act, "says").is_some_and(visible)
+}
+
 /// What the live read gave: the waiting intents, or why there are none to show.
 pub enum Live<'a> {
     Read(&'a [Value]),
@@ -172,7 +225,8 @@ pub const PUSH_ACTS: [(&str, &str); 2] = [("subscribe", "Notify me on this devic
 
 /// [`overlay`], and with `push` the section's two notification acts ([`PUSH_ACTS`]).
 pub fn overlay_with(root: &Value, live: Live, now_ms: i64, push: bool) -> Value {
-    let mut root = root.clone();
+    // first, and whatever the document holds: no verdict but the live list's is ever offered (see [`unsigned`])
+    let mut root = unsigned(root);
     let Some(sections) = root.get_mut("sections").and_then(Value::as_array_mut) else { return root };
     let Some(section) = sections.iter_mut().find(|s| text(s, "id") == Some(SECTION)) else { return root };
     let Some(sec) = section.as_object_mut() else { return root };
@@ -212,6 +266,10 @@ pub fn overlay_with(root: &Value, live: Live, now_ms: i64, push: bool) -> Value 
 /// why there is none, `now` the time in ms) as the overlaid root. No answer and no error reads as failed: never the producer's list.
 pub fn overlay_case(case: &Value) -> Result<Value, String> {
     let root = case.get("root").ok_or("no root")?;
+    // `live: false`: a site that reads no live list (no needs.json): the document as it is, with no verdict to offer
+    if case.get("live") == Some(&Value::Bool(false)) {
+        return Ok(unsigned(root));
+    }
     let now = case.get("now").and_then(Value::as_f64).ok_or("now: the time in ms is needed")? as i64;
     let w = case.get("needs").and_then(read_answer);
     let push = case.get("needs").and_then(|n| n.get("push")) == Some(&Value::Bool(true));

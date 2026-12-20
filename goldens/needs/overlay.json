@@ -120,7 +120,8 @@
                     "args": {
                       "challenge": "/approve/v1/challenge/0123456789ab",
                       "assertion": "/approve/v1/assertion/0123456789ab"
-                    }
+                    },
+                    "says": "Route the plan to the hubs."
                   },
                   "acts": [
                     {
@@ -130,7 +131,8 @@
                       "args": {
                         "challenge": "/approve/v1/decline/0123456789ab",
                         "assertion": "/approve/v1/decline/0123456789ab"
-                      }
+                      },
+                      "says": "Route the plan to the hubs."
                     }
                   ]
                 },
@@ -149,7 +151,8 @@
                     "args": {
                       "challenge": "/approve/v1/challenge/0a0a0a0a0a0a",
                       "assertion": "/approve/v1/assertion/0a0a0a0a0a0a"
-                    }
+                    },
+                    "says": "Land <b>it</b> \"now\"."
                   },
                   "acts": [
                     {
@@ -159,7 +162,8 @@
                       "args": {
                         "challenge": "/approve/v1/decline/0a0a0a0a0a0a",
                         "assertion": "/approve/v1/decline/0a0a0a0a0a0a"
-                      }
+                      },
+                      "says": "Land <b>it</b> \"now\"."
                     }
                   ]
                 }
@@ -783,7 +787,8 @@
                     "args": {
                       "challenge": "/approve/v1/challenge/0123456789ab",
                       "assertion": "/approve/v1/assertion/0123456789ab"
-                    }
+                    },
+                    "says": "Route the plan to the hubs."
                   },
                   "acts": [
                     {
@@ -793,7 +798,8 @@
                       "args": {
                         "challenge": "/approve/v1/decline/0123456789ab",
                         "assertion": "/approve/v1/decline/0123456789ab"
-                      }
+                      },
+                      "says": "Route the plan to the hubs."
                     }
                   ]
                 },
@@ -812,7 +818,8 @@
                     "args": {
                       "challenge": "/approve/v1/challenge/0a0a0a0a0a0a",
                       "assertion": "/approve/v1/assertion/0a0a0a0a0a0a"
-                    }
+                    },
+                    "says": "Land <b>it</b> \"now\"."
                   },
                   "acts": [
                     {
@@ -822,7 +829,8 @@
                       "args": {
                         "challenge": "/approve/v1/decline/0a0a0a0a0a0a",
                         "assertion": "/approve/v1/decline/0a0a0a0a0a0a"
-                      }
+                      },
+                      "says": "Land <b>it</b> \"now\"."
                     }
                   ]
                 }

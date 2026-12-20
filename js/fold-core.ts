@@ -6,6 +6,7 @@
 //   html(tree) -> that tree's HTML (fold-dom.js toDom, as text: src/html.rs), as goldens/html/<case>.html.json holds it
 //   site({nodes, source, base?, localTimeZone?}) -> every fold as a whole page at its real path (src/page.rs), as goldens/pages holds them
 //   needs({root, needs?, error?, now}) -> the root with Needs you read live (src/needs.rs): fold serve's needs.json as Approvals, first
+//     ({root, live: false, now}: a site with no live list, the root with no verdict of its own: src/needs.rs `unsigned`)
 //   rotor.init/key/kinds/row -> the rotor and yank (ax-rebuild briefs/rotor-yank-core.md §6), as goldens/rotor-yank/ holds them
 export type Folds = [string, Record<string, unknown>][];
 export type FoldInput = { root: unknown; files?: Record<string, string>; opts?: Record<string, unknown> };
@@ -42,7 +43,7 @@ export function offset(zone: string, ms: number): number | null {
 export type AxInput = { node: unknown; path: string[]; mode: "folds" | "slides"; href: "walk" | "viewer"; localTimeZone?: string };
 export type SiteInput = { nodes: Folds | Record<string, unknown>; source: string; base?: string; localTimeZone?: string };
 export type Page = { id: string; mode: "folds" | "slides"; href: string; file?: string; html?: string; error?: string };
-export type NeedsInput = { root: unknown; needs?: unknown; error?: string; now: number };
+export type NeedsInput = { root: unknown; needs?: unknown; error?: string; live?: false; now: number };
 export type Ax = { role: string; name?: string; children?: Ax[]; [k: string]: unknown };
 
 // The rotor and yank: pure over the host's tree; the host keeps the state between keys and performs the effects.

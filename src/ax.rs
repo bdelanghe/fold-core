@@ -141,6 +141,9 @@ pub fn acts_of(node: &Value) -> Vec<(String, Value)> {
         .into_iter()
         .flatten()
         .chain(concat(get(node, "acts")).into_iter().filter(|a| truthy(Some(a))))
+        // a verdict on an intent without visible words to sign is no act (Codex HOLD on fold-core#70 at 596fce0: "Generic item
+        // folds can retain passkey controls without decision text"): in no fold, row or page (needs.rs `signs`)
+        .filter(|a| crate::needs::intent_of(a).is_none() || crate::needs::signs(a))
         .collect();
     let own = |a: &Value| present(get(a, "id")).map_or_else(|| js::string(get(a, "call")), |v| js::string(Some(v))).trim().to_string();
     let keys: Vec<String> = all.iter().map(own).collect();
@@ -206,6 +209,9 @@ fn act_form(node: &Value, act: &Value, path: &[String], key: &str, one: bool) ->
         ("action", Some(action)),
         ("intent", intent.as_ref().map(|(id, _)| id.clone().into())),
         ("call", intent.as_ref().map(|(_, call)| (*call).into())),
+        // the words this verdict signs, as shown (needs.rs `item`: the intent record's), which the viewer checks against the live
+        // record when it is pressed (index.html), so a control never signs other words than it shows
+        ("says", intent.as_ref().and_then(|_| get(act, "says")).filter(|v| v.is_string()).cloned()),
         ("push", push.map(Into::into)),
         ("fields", (!fields.is_empty()).then(|| fields.into())),
         ("children", Some(kids.into())),
@@ -224,8 +230,7 @@ fn row_acts(kid: &Value, path: &[String], id: &str) -> Vec<Value> {
     let title = js::string(get(kid, "title"));
     concat(get(kid, "acts"))
         .into_iter()
-        .filter(|a| crate::needs::intent_of(a).is_some())
-        .filter(|a| get(a, "says").and_then(Value::as_str).is_some_and(|t| !t.trim().is_empty()))
+        .filter(crate::needs::signs)
         .map(|mut a| {
             let key = js::string(get(&a, "call")).trim().to_string();
             let says = get(&a, "says").and_then(Value::as_str).unwrap_or_default().to_string();
