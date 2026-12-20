@@ -70,12 +70,13 @@ fn cf(c: char) -> bool {
         | 0x1BCA0..=0x1BCA3 | 0x1D173..=0x1D17A | 0xE0001 | 0xE0020..=0xE007F)
 }
 
-/// Unicode's Default_Ignorable_Code_Point (DerivedCoreProperties.txt), and U+2800.
+/// Unicode's Default_Ignorable_Code_Point (DerivedCoreProperties.txt), and the blank glyphs U+2800 (braille blank), U+16FE4
+/// (Khitan small script filler) and U+1D159 (musical null notehead).
 fn ignorable(c: char) -> bool {
     matches!(c as u32,
         0x00AD | 0x034F | 0x061C | 0x115F..=0x1160 | 0x17B4..=0x17B5 | 0x180B..=0x180F | 0x200B..=0x200F | 0x202A..=0x202E
-        | 0x2060..=0x206F | 0x2800 | 0x3164 | 0xFE00..=0xFE0F | 0xFEFF | 0xFFA0 | 0xFFF0..=0xFFF8 | 0x1BCA0..=0x1BCA3
-        | 0x1D173..=0x1D17A | 0xE0000..=0xE0FFF)
+        | 0x2060..=0x206F | 0x2800 | 0x3164 | 0xFE00..=0xFE0F | 0xFEFF | 0xFFA0 | 0xFFF0..=0xFFF8 | 0x16FE4 | 0x1BCA0..=0x1BCA3
+        | 0x1D159 | 0x1D173..=0x1D17A | 0xE0000..=0xE0FFF)
 }
 
 /// `v` with every passkey verdict on an intent ([`intent_of`]) taken off every `act` and `acts` in it, at any depth. A passkey
@@ -161,7 +162,8 @@ pub fn item(w: &Value, now_ms: i64) -> Value {
     // a verdict is never offered on no words (Codex HOLD on fold-core#70 at ba714ab: a sign control is never shown without the
     // decision text it signs; and at 596fce0, nor on words nobody can see): an intent with no visible text is listed, says why, and
     // carries no passkey act
-    let said = text(w, "text").filter(|t| visible(t));
+    // nor without whom it goes to, which every control for it names too ([`control_name`])
+    let said = text(w, "text").filter(|t| visible(t)).filter(|_| text(w, "to").is_some_and(visible));
     let says = said.is_some();
     let action = if says {
         "Approve or decline it with your passkey."
@@ -179,7 +181,8 @@ pub fn item(w: &Value, now_ms: i64) -> Value {
         let (c, a) = endpoints(id, verdict).unwrap_or_default();
         // `says`: the record's own words, which every control for this verdict shows (ax.rs) and the viewer checks against the live
         // record again when it is pressed (index.html), so what is shown is what the intent it signs says
-        json!({ "cap": "webauthn", "call": verdict, "label": label, "args": { "challenge": c, "assertion": a }, "says": said })
+        json!({ "cap": "webauthn", "call": verdict, "label": label, "args": { "challenge": c, "assertion": a }, "says": said,
+                "to": said.and(text(w, "to")) })
     };
     if says {
         m.insert("act".into(), act(VERDICTS[0]));
@@ -210,7 +213,20 @@ pub fn intent_of(act: &Value) -> Option<(String, &'static str)> {
 /// Whether `act` is a verdict on an intent that may be shown: one [`intent_of`] names, carrying visible words (`says`, set by
 /// [`item`] from the intent's record). Every control on an intent is one of these (ax.rs), so none is shown without its words.
 pub fn signs(act: &Value) -> bool {
-    intent_of(act).is_some() && text(act, "says").is_some_and(visible)
+    control_name(act).is_some()
+}
+
+/// The one name a control for verdict `act` on an intent has, wherever it is drawn (src/ax.rs act_form, a row's or a fold's):
+/// `<verdict's label>: To <to>: “<says>”`, the label from [`VERDICTS`] by the verdict [`intent_of`] reads from its endpoints, never
+/// the act's own `label` or any title beside it. Every part is what is signed: the verdict, whom it goes to and the words, which
+/// the viewer requires, exactly, of the live record when the control is pressed (viewer/sign.js `pressed`, `controlName`; Codex
+/// REFUSE on fold-core#70 at f157c8b: a name that only ended with the words let a lure, the other verdict or another seat lead it).
+/// None when the act is no verdict on an intent, or its words or recipient are not visible ([`visible`]).
+pub fn control_name(act: &Value) -> Option<String> {
+    let (_, verdict) = intent_of(act)?;
+    let label = VERDICTS.iter().find(|(v, _)| *v == verdict)?.1;
+    let (to, says) = (text(act, "to").filter(|t| visible(t))?, text(act, "says").filter(|t| visible(t))?);
+    Some(format!("{label}: To {to}: \u{201c}{says}\u{201d}"))
 }
 
 /// What the live read gave: the waiting intents, or why there are none to show.

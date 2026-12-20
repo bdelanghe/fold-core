@@ -172,23 +172,18 @@ pub const TOKEN_FIELD: &str = "token";
 /// script's too, as only a page can ask for a push subscription: they carry their call as `push`, and with no script do nothing.
 ///
 /// A form is named by the fold's title when it is the fold's one act, else by its own label; a verdict on an intent, always by its
-/// label and the words it signs, “<says>”, last.
+/// verdict, recipient and words (needs.rs `control_name`).
 fn act_form(node: &Value, act: &Value, path: &[String], key: &str, one: bool) -> Value {
     let cap = js::string(get(act, "cap"));
     let intent = crate::needs::intent_of(act);
-    // a verdict on an intent is named by the words it signs, in quotes at the end of its name, wherever it is drawn (a row's, by
-    // row_acts, already ends with them): the words it shows are its `says`, which the viewer checks against the live record and
-    // against the button's own text when it is pressed (viewer/sign.js `pressed`), so no fold text a producer writes beside it
-    // decides what it reads as (Codex HOLD on fold-core#70 at 84fa601: "the press-time check compares the hidden attribute, leaving
-    // fold text unbound")
-    let says = intent.as_ref().and_then(|_| get(act, "says")).and_then(Value::as_str);
-    let label = match says {
-        Some(w) => {
-            let l = js::string(get(act, "label"));
-            let end = format!("\u{201c}{w}\u{201d}");
-            let named = if l.trim_end().ends_with(&end) { l } else { format!("{l}: {end}") };
-            Some(Value::String(named))
-        }
+    // a verdict on an intent has one name wherever it is drawn, made here from what it signs and nothing else: its verdict's label,
+    // whom it goes to and its words (needs.rs `control_name`), never the act's own label or a title beside it; the viewer requires
+    // that exact name of the live record when it is pressed (viewer/sign.js `pressed`). Codex HOLD on fold-core#70 at 84fa601 and
+    // REFUSE at f157c8b: a name that only ended with the words could be led by a lure, the other verdict or another recipient.
+    let bound = intent.as_ref().and_then(|_| crate::needs::control_name(act));
+    let says = bound.as_ref().and_then(|_| get(act, "says")).and_then(Value::as_str);
+    let label = match &bound {
+        Some(n) => Some(Value::String(n.clone())),
         None => get(act, "label").cloned(),
     };
     let passkey = matches!(cap.trim(), "webauthn" | "approve") && (truthy(get(node, "href")) || intent.is_some());
@@ -237,23 +232,18 @@ fn act_form(node: &Value, act: &Value, path: &[String], key: &str, one: bool) ->
 /// A row's own passkey verdicts (lib.rs `Kid::acts`: Approve and Decline on the intent the row is), as the same forms its fold
 /// shows ([`act_form`]: `data-intent` and `data-call`, taken by the viewer's script, sign.js), so the row signs or declines where
 /// it is listed, with no step into the fold first (Bobby 2026-12-20, Basis Needs you: "action should always be embedded"). Each is
-/// named by its label, the row's title and the words it signs ("Sign with passkey: To <seat>: “<text>”"), so the control says the
-/// whole decision where it is pressed (Codex HOLD on fold-core#70 at ba714ab). A verdict with no words to sign is not shown here.
+/// named as act_form names every verdict on an intent, from what it signs alone ("Sign with passkey: To <seat>: “<text>”",
+/// needs.rs `control_name`), never the row's title, so the control says the whole decision where it is pressed (Codex HOLD on
+/// fold-core#70 at ba714ab; REFUSE at f157c8b: the row's title was the document's). A verdict with no words to sign is not shown here.
 /// Only an intent's own verdicts: any other act stays in its fold.
 fn row_acts(kid: &Value, path: &[String], id: &str) -> Vec<Value> {
     let mut at = path.to_vec();
     at.push(id.to_string());
-    let title = js::string(get(kid, "title"));
     concat(get(kid, "acts"))
         .into_iter()
         .filter(crate::needs::signs)
-        .map(|mut a| {
+        .map(|a| {
             let key = js::string(get(&a, "call")).trim().to_string();
-            let says = get(&a, "says").and_then(Value::as_str).unwrap_or_default().to_string();
-            let label = format!("{}: {title}: “{says}”", js::string(get(&a, "label")));
-            if let Some(m) = a.as_object_mut() {
-                m.insert("label".into(), label.into());
-            }
             act_form(kid, &a, &at, &key, false)
         })
         .collect()

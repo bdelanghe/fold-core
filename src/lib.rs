@@ -179,6 +179,10 @@ fn act_of(act: Option<&Value>, own: bool) -> Option<Value> {
     if let Some(says) = get(a, "says").filter(|v| v.is_string()) {
         m.insert("says".into(), says.clone());
     }
+    // and whom it goes to (the record's `to`), which its control names too (needs.rs `control_name`)
+    if let Some(to) = get(a, "to").filter(|v| v.is_string()) {
+        m.insert("to".into(), to.clone());
+    }
     // fold-core's own too: one of `acts` keeps its typed field's spec (src/act.rs `input_of` says whether it is one it takes)
     if let Some(i) = get(a, "input").filter(|i| own && i.is_object()) {
         m.insert("input".into(), i.clone());

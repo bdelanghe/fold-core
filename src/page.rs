@@ -186,6 +186,10 @@ pub fn missing(path: &[String], base: &str) -> Result<String, String> {
 /// act map, `{id: "_acts", mode: "acts", href, file: "_acts.json", json}` ([`acts`]), from the same nodes, so the pages and the
 /// acts they post to cannot disagree; a host writes its `json` as it writes a page's `html`.
 pub fn site(nodes: &[(String, Value)], source: &str, base: &str, clock: &Clock) -> Vec<Value> {
+    // a static page has no live list and runs no signing script, so it offers no verdict on an intent, whatever the nodes carry
+    // (needs.rs `unsigned`; Codex REFUSE on fold-core#70 at f157c8b: site took folded nodes as they came)
+    let nodes: Vec<(String, Value)> = nodes.iter().map(|(id, n)| (id.clone(), crate::needs::unsigned(n))).collect();
+    let nodes = &nodes[..];
     let presents = |n: &Value| n.get("present").is_some_and(|p| !p.is_null());
     let folds: std::collections::HashMap<Vec<String>, &Value> = nodes.iter().map(|(id, n)| (at(id), n)).collect();
     let decks: std::collections::HashSet<Vec<String>> = nodes.iter().filter(|(_, n)| presents(n)).map(|(id, _)| at(id)).collect();
