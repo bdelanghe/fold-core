@@ -793,6 +793,9 @@ fn source_into(out: &mut Map<String, Value>, from: &str, read: &dyn Fn(&str) -> 
     if src.is_null() {
         return Err("null is not an object (evaluating 'src.kids')".into());
     }
+    // Nothing a source file inlines carries an intent verdict: only the live overlay's are drawn (needs.rs `unsigned`; Codex REFUSE
+    // on fold-core#70 at 615e4b0, finding 1: the viewer folds `from` files raw after the overlay).
+    let src = crate::needs::unsigned(&src);
     let mut kids = spread(out.get("kids"), "out.kids")?;
     kids.extend(spread(get(&src, "kids"), "src.kids")?);
     kids.extend(spread(get(&src, "sections"), "src.sections")?);

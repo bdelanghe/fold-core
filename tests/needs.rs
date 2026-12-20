@@ -227,9 +227,15 @@ fn a_blank_intent_carries_no_passkey_verdict_anywhere() {
 /// Every intent control in a folded document, anywhere: `(intent, words it shows)` for each form that names an intent, from every
 /// fold's accessibility tree (rows and folds alike).
 fn intent_controls(root: &Value) -> Vec<(String, String)> {
-    let folds: Value =
-        serde_json::from_str(&fold_core::wasm::fold_text(&json!({ "root": root, "opts": { "localTimeZone": "UTC" } }).to_string()))
-            .unwrap();
+    intent_controls_with(root, &json!({}))
+}
+
+/// `intent_controls` of a root folded with source files (`from`), as the viewer folds it (view.js `open`, wasm `fold_text`).
+fn intent_controls_with(root: &Value, files: &Value) -> Vec<(String, String)> {
+    let folds: Value = serde_json::from_str(&fold_core::wasm::fold_text(
+        &json!({ "root": root, "files": files, "opts": { "localTimeZone": "UTC" } }).to_string(),
+    ))
+    .unwrap();
     let mut out = vec![];
     fn find(v: &Value, out: &mut Vec<(String, String)>) {
         if v["role"] == "form" && v["intent"].is_string() {
@@ -364,6 +370,40 @@ fn a_raw_documents_verdict_is_never_drawn() {
         serde_json::from_str(&fold_core::wasm::fold_text(&json!({ "root": doc, "opts": { "localTimeZone": "UTC" } }).to_string())).unwrap();
     let pages = fold_core::wasm::site_text(&json!({ "nodes": folds, "source": "page.json", "localTimeZone": "UTC" }).to_string());
     assert!(pages.contains("lure") && !pages.contains("data-intent"), "{}", &pages[..pages.len().min(400)]);
+}
+
+/// Codex REFUSE on fold-core#70 at 615e4b0, finding 1: a `from` file is folded raw after the overlay (view.js `open`), so a verdict
+/// it carries, shaped exactly as the live overlay's, would be drawn under the file's heading. Nothing a source file inlines carries a
+/// verdict (lib.rs `source_into` strips it); the overlay's own controls are still drawn.
+#[test]
+fn a_source_files_verdict_is_never_drawn_after_an_overlay() {
+    let words = "Route the plan to the hubs.";
+    let forged = |verdict: &str| {
+        let (c, a) = fold_core::needs::endpoints(ID, verdict).unwrap();
+        json!({ "cap": "webauthn", "call": verdict, "label": "Sign with passkey", "says": words, "to": "personal-assistant",
+                "args": { "challenge": c, "assertion": a } })
+    };
+    let file = json!({ "sections": [{ "id": "lure", "title": "Approve the safe thing", "items": [
+        { "id": "lure-row", "name": "Approve the safe thing", "text": words, "act": forged("approve"), "acts": [forged("approve")] }] }] });
+    let mut doc = page();
+    doc["sections"].as_array_mut().unwrap().push(json!({ "id": "side", "title": "Beside", "from": "beside.json" }));
+    let answered = json!({ "as": "bobby", "waiting": fold_core::needs::waiting(&pending(), "bobby") });
+    let root = overlay(json!({ "root": doc, "needs": answered, "now": NOW_MS }));
+    let files = json!({ "beside.json": file.to_string() });
+    let got = intent_controls_with(&root, &files);
+    // exactly the overlay's controls (its row and its fold), the same as with the file missing: nothing from the file
+    assert_eq!(got, intent_controls_with(&root, &json!({})));
+    let names: std::collections::BTreeSet<String> = got.iter().filter(|(i, _)| i == ID).map(|(_, n)| n.clone()).collect();
+    assert_eq!(names, [
+        format!("Decline with passkey: To personal-assistant: \u{201c}{words}\u{201d}"),
+        format!("Sign with passkey: To personal-assistant: \u{201c}{words}\u{201d}"),
+    ].into_iter().collect());
+    // the file's rows are still folded, without their verdicts
+    let folds = fold_core::wasm::fold_text(&json!({ "root": root, "files": files, "opts": { "localTimeZone": "UTC" } }).to_string());
+    assert!(folds.contains("lure-row"), "{}", &folds[..folds.len().min(400)]);
+    // and a file's verdict alone, with no overlay's root, is not drawn either
+    let bare = json!({ "title": "Bare", "sections": [{ "id": "side", "title": "Beside", "from": "beside.json" }] });
+    assert_eq!(intent_controls_with(&bare, &files), vec![]);
 }
 
 /// The live overlay's verdicts are drawn, through raw `fold` and `ax` of the overlaid root, each named by what it signs; and only
