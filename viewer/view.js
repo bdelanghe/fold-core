@@ -24,17 +24,19 @@ export const froms = (o) =>
  * so the core notes it as fold.ts does. `opts(modified)` gives the fold's options from the document's Last-Modified (an ISO time, or
  * null when it has none). `stored(at)` is told when the copy read was kept (sw.js's Fold-Stored, an ISO time), or null for a fresh one.
  * `root(r)` is given the document before it is folded, and what it returns (or resolves to) is folded (Needs you read live: the core's
- * `needs`, which may wait for its own read, begun beside this one).
+ * `needs`, which may wait for its own read, begun beside this one). A read with no answer in `wait` ms fails: the viewer reads one at a
+ * time (coalesce), so one that never ended would hold every read after it, and the page would stay on its last fold for good.
  */
-export async function open(fold, url, { fetch = globalThis.fetch, opts = () => ({}), stored = () => {}, root: live = (r) => r } = {}) {
-  const r = await fetch(url, { cache: "no-cache" });
+export async function open(fold, url, { fetch = globalThis.fetch, opts = () => ({}), stored = () => {}, root: live = (r) => r, wait = 30_000 } = {}) {
+  const signal = AbortSignal.timeout(wait);
+  const r = await fetch(url, { cache: "no-cache", signal });
   if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText ?? ""}`.trim());
   const kept = r.headers?.get?.("fold-stored");
   stored(kept && !Number.isNaN(Date.parse(kept)) ? new Date(kept).toISOString() : null);
   const root = await r.json();
   const files = {};
   await Promise.all(froms(root).map(async (p) => {
-    try { const f = await fetch(new URL(p, url).href, { cache: "no-cache" }); if (f.ok) files[p] = await f.text(); } catch {}
+    try { const f = await fetch(new URL(p, url).href, { cache: "no-cache", signal }); if (f.ok) files[p] = await f.text(); } catch {}
   }));
   const modified = r.headers?.get?.("last-modified");
   const whole = await live(root);
@@ -178,6 +180,23 @@ export function liveNodes(index, { fetch = globalThis.fetch, later = (f, ms) => 
 
 const isManifest = (d) => d?.["@type"] === "FoldManifest";
 
+/** Whether two ETags name the same bytes: compared without `W/`, quotes or fold serve's `sha-256:` prefix, since a manifest's ref
+ * may give the bare digest (home's fleet-map writes `"<hex>"`, fold serve answers `"sha-256:<hex>"`). Compared as they were, every
+ * rewrite of the manifest read every part again. */
+const etagOf = (e) => (typeof e === "string" ? e.trim().replace(/^W\//, "").replace(/^"(.*)"$/, "$1").replace(/^sha-256:/, "") : "");
+export const sameEtag = (a, b) => !!etagOf(a) && etagOf(a) === etagOf(b);
+
+/** `fn` run one at a time. A call while it runs gets one more run after it, shared by every call made meanwhile, so a burst of
+ * changes (each fold by reference landing on its own) costs at most two runs, never one each. Each call resolves to its run's result. */
+export function coalesce(fn) {
+  let running = null, queued = null;
+  const run = () => (running = Promise.resolve().then(fn).finally(() => { running = null; }));
+  return () => {
+    if (!running && !queued) return run(); // (one queued starts just after the last ends: a call between the two shares it)
+    return (queued ??= running.catch(() => {}).then(() => { queued = null; return run(); }));
+  };
+}
+
 /** A fold document's id in its page: its `id`, else its `@id`'s last segment (`fold:fleet/needs`: `needs`). */
 export const foldKey = (d) => (typeof d?.id === "string" && d.id ? d.id : typeof d?.["@id"] === "string" ? d["@id"].split("/").pop() : null);
 
@@ -299,7 +318,7 @@ export function liveFolds(top, { fetch = globalThis.fetch, changed = () => {}, w
         return;
       }
       const k0 = held.get(u);
-      if (!deep && k0?.doc && p.etag && k0.etag === p.etag && !isManifest(k0.doc)) return; // the ref says it is the copy held
+      if (!deep && k0?.doc && sameEtag(k0.etag, p.etag) && !isManifest(k0.doc)) return; // the ref says it is the copy held
       await visit(u, above, k, deep, out, "");
     }));
   };

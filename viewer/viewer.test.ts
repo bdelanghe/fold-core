@@ -11,6 +11,7 @@ import { at, beside, dataOf, foldNodes, graft, haecceityOf, href, liveFolds, liv
 import { ENDPOINTS, dec, enc, notifyHere, notifyRefresh, readNeeds, sign } from "./sign.js";
 import { aboutOf, contextOf, embed, flagUnnamed, pinOf, reportToken } from "./clax.js";
 import { KINDS, kindItems, kindView, rotorKey, rotorStart } from "./rotor.js";
+import { coalesce, sameEtag } from "./view.js";
 
 const goldens = join(import.meta.dir, "..", "goldens");
 const wasm = process.env.FOLD_CORE_WASM ?? join(import.meta.dir, "..", "target", "wasm32-unknown-unknown", "release", "fold_core.wasm");
@@ -827,4 +828,62 @@ test("WebMCP: three read-only tools over the folds the viewer holds, and nothing
   path = [];
   expect(by("basis_current_fold").execute({}).title).toBe("Everything");
   expect(foldOf(nodes, ["needs"]).text).toEqual(["What the agents need from you, each with what to do."]);
+});
+
+test("folds by reference: a ref's bare digest names the copy held (fold serve answers sha-256:): a rewritten manifest reads no part again", async () => {
+  const base = "https://phobos.test/fold-data/fleet/", host = foldHost(base), top = `${base}everything.jsonld`;
+  host.put("needs", { "@type": "Fold", title: "Needs you", source: "chitin pending --as bobby", updated: "2026-11-03T18:00:00Z", ok: true, madeBy: made("needs"), data: [{ id: "a", title: "Sign A" }] });
+  host.put("inbox", { "@type": "Fold", title: "Messages to you", source: "chitin inbox --as bobby", updated: "2026-11-03T18:00:00Z", ok: true, madeBy: made("inbox"), data: [{ id: "m1", title: "Hello" }] });
+  // as home's fleet-map writes its refs: the digest quoted, without fold serve's sha-256: prefix
+  const bare = (id: string) => { const r = host.ref(id); return { ...r, etag: r.etag!.replace('"sha-256:', '"') }; };
+  let n = 0;
+  const write = () => host.put("everything", { "@type": "FoldManifest", title: "Everything", n: n++, parts: [bare("needs"), bare("inbox")] });
+  write();
+  const live = liveFolds(top, { fetch: host.fetch });
+  expect((await live.check()).sort()).toEqual(["everything", "inbox", "needs"]);
+  // the manifest rewritten with no part changed: the manifest alone is read, never a part again (each once was, 304 each, a storm)
+  write();
+  host.asked.length = 0;
+  expect(await live.check()).toEqual(["everything"]);
+  expect(host.asked).toEqual([`200 ${top}`]);
+  expect(sameEtag('"sha-256:ab"', '"ab"')).toBe(true);
+  expect(sameEtag('W/"ab"', '"sha-256:ab"')).toBe(true);
+  expect(sameEtag('"ab"', '"cd"')).toBe(false);
+  expect(sameEtag(null, null)).toBe(false);
+});
+
+test("coalesce: one run at a time, and every call made during it shares one more run after it", async () => {
+  let runs = 0, release = () => {};
+  const f = coalesce(async () => { runs++; await new Promise<void>((r) => { release = r; }); return runs; });
+  const a = f(), b = f(), c = f(), d = f();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(runs).toBe(1);
+  release();
+  expect(await a).toBe(1);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(runs).toBe(2); // b, c and d share the second run: four calls, two runs
+  release();
+  expect(await Promise.all([b, c, d])).toEqual([2, 2, 2]);
+  const e = f(); await new Promise((r) => setTimeout(r, 0)); release();
+  expect(await e).toBe(3);
+});
+
+test("coalesce: a call made as one run ends, before the queued one starts, shares the queued one", async () => {
+  let at = 0, most = 0, runs = 0;
+  const f = coalesce(async () => { runs++; most = Math.max(most, ++at); await new Promise((r) => setTimeout(r, 5)); at--; });
+  const first = f(), late: Promise<void>[] = [], queued = f();
+  await first.then(() => { late.push(f()); });
+  await Promise.all([queued, ...late]);
+  expect([most, runs]).toEqual([1, 2]);
+});
+
+test("a read that never answers fails after its wait, so the reads after it still run", async () => {
+  const never = ((_: string, o: RequestInit) => new Promise((_r, no) => o.signal?.addEventListener("abort", () => no(o.signal!.reason)))) as unknown as typeof fetch;
+  let hung = true, good = 0;
+  const load = coalesce(async () => {
+    if (hung) { hung = false; try { await open(fold, "https://data.test/page.json", { fetch: never, wait: 20 }); } catch { return "failed"; } }
+    good++; return "read";
+  });
+  expect(await Promise.all([load(), load()])).toEqual(["failed", "read"]);
+  expect(good).toBe(1);
 });
