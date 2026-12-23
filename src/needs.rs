@@ -17,7 +17,8 @@
 //!   put them: no group is invented from an id's prefix.
 //! - **Notifications** (BRIEF addendum 2, Bobby: "can this page have notifications"): when `fold serve` sends them (its answer's
 //!   `push: true`), Needs you itself gets two acts, "Notify me on this device" and "Stop notifying this device" (`push`/`subscribe`,
-//!   `push`/`unsubscribe`), which the viewer takes. What is pushed for a new item is [`notice`]: its one line and its fold's path.
+//!   `push`/`unsubscribe`), which the viewer takes; the page's root gets them too, so they are on the first screen a phone opens
+//!   (12-19: on a phone it was not found inside Needs you). What is pushed for a new item is [`notice`]: its one line and its fold's path.
 
 use serde_json::{json, Map, Value};
 
@@ -160,7 +161,7 @@ pub fn overlay(root: &Value, live: Live, now_ms: i64) -> Value {
 /// The two acts Needs you gets when this server sends notifications: subscribe this device, and stop.
 pub const PUSH_ACTS: [(&str, &str); 2] = [("subscribe", "Notify me on this device"), ("unsubscribe", "Stop notifying this device")];
 
-/// [`overlay`], and with `push` the section's two notification acts ([`PUSH_ACTS`]).
+/// [`overlay`], and with `push` the two notification acts ([`PUSH_ACTS`]) on the section and, after any of its own, on the root.
 pub fn overlay_with(root: &Value, live: Live, now_ms: i64, push: bool) -> Value {
     let mut root = root.clone();
     let Some(sections) = root.get_mut("sections").and_then(Value::as_array_mut) else { return root };
@@ -190,10 +191,20 @@ pub fn overlay_with(root: &Value, live: Live, now_ms: i64, push: bool) -> Value 
     };
     groups.splice(0..0, approvals);
     sec.insert("groups".into(), groups.into());
-    if push {
-        let acts: Vec<Value> =
-            PUSH_ACTS.iter().map(|(call, label)| json!({ "cap": "push", "call": call, "label": label, "args": {} })).collect();
-        sec.insert("acts".into(), acts.into());
+    if !push {
+        return root;
+    }
+    let acts: Vec<Value> =
+        PUSH_ACTS.iter().map(|(call, label)| json!({ "cap": "push", "call": call, "label": label, "args": {} })).collect();
+    sec.insert("acts".into(), acts.clone().into());
+    // and on the page's first screen too, after any acts the producer gave the root: a phone opens there, not in Needs you
+    if let Some(top) = root.as_object_mut() {
+        match top.get_mut("acts") {
+            Some(Value::Array(have)) => have.extend(acts),
+            _ => {
+                top.insert("acts".into(), acts.into());
+            }
+        }
     }
     root
 }
