@@ -81,6 +81,35 @@ export function toDom(doc, ax, ids = { n: 0 }, row = null) {
   return e;
 }
 
+// Which of a list's rows is which from one drawing to the next: a row with an act is only ever itself unchanged (a focused button never
+// becomes another act's), any other its link, else its class. Everything else in a fold is told by its element.
+const rowKey = (e) => (e.tagName !== "LI" ? e.tagName : e.querySelector("form") ? e.outerHTML : e.querySelector("a")?.getAttribute("href") ?? e.className);
+
+/**
+ * One fold drawn again in place, so the reader's place in it holds: `live` (the element on the page) is given what differs between
+ * `was` (a copy of it as toDom last made it) and `next` (as toDom makes it now), and nothing else in it is touched. What the page has
+ * since put on it (the cursor, the checked time, the live line) and what the browser keeps there (focus, typed words) stays.
+ */
+export function patch(live, was, next) {
+  if (was.isEqualNode(next)) return;
+  for (const { name } of [...was.attributes]) if (!next.hasAttribute(name)) live.removeAttribute(name);
+  for (const { name, value } of [...next.attributes]) if (was.getAttribute(name) !== value) live.setAttribute(name, value);
+  const old = [...was.children], on = [...live.children], now = [...next.children];
+  if (!old.length && !now.length && was.textContent === next.textContent) return;
+  // words alone, or not as it was drawn (something else put an element in it): its content whole
+  if (!old.length || !now.length || on.length !== old.length) { live.replaceChildren(...next.childNodes); return; }
+  const left = old.map(rowKey);
+  const put = now.map((c) => {
+    const i = left.indexOf(rowKey(c));
+    if (i < 0) return c;
+    left[i] = null;
+    patch(on[i], old[i], c);
+    return on[i];
+  });
+  for (const c of on) if (!put.includes(c)) c.remove();
+  put.forEach((c, i) => { if (live.children[i] !== c) live.insertBefore(c, live.children[i] ?? null); });
+}
+
 /**
  * The live line for one seat, from a live snapshot ({ now, stale_s, seats: [{ seat, activity, thread?, heard, since }] }):
  * what it is doing, how long since it was heard, and whether that is an alert. No snapshot, or no row for the seat, is

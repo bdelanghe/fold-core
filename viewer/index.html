@@ -52,12 +52,13 @@
      bewteen semantic zones"): one landmark, always here, the same size whether it says nothing ("No notices") or something, so a
      notice never moves the fold. Every notice this page makes is said here and nowhere else. Three lines say what is so while it is
      so: the kept copy's note (which the heading is described by), why what waits could not be read (so nothing can be signed), and
-     why the document named in the address was not read. #notice, the polite live region, says what was just done: a passkey
+     why the document named in the address was not read, or that the last read failed. Two are polite live regions: #not-read, whose
+     words are the same for as long as reads fail, so they are announced once; and #notice, which says what was just done: a passkey
      ceremony's steps and result, a notification result. -->
-<aside id="notices" class="notices" aria-label="Notices"><p id="stale" class="stale"></p><p id="unread"></p><p id="not-read"></p><p id="notice" role="status">No notices</p></aside>
+<aside id="notices" class="notices" aria-label="Notices"><p id="stale" class="stale"></p><p id="unread"></p><p id="not-read" role="status"></p><p id="notice" role="status">No notices</p></aside>
 <main><h1 tabindex="-1">Loading…</h1></main>
 <!-- The rotor's drawer (r, rotor.js): the kinds as a listbox, Allie's. Fixed over the page, out of its flow, so opening it never moves
-     the fold or the notices zone; what the rotor says is said in the notices zone (#notice), the page's one live region. -->
+     the fold or the notices zone; what the rotor says is said in the notices zone (#notice), never in a live region of its own. -->
 <section id="rotor" class="rotor" aria-label="Kinds" hidden><ol id="rotor-kinds" role="listbox" aria-label="Kinds" tabindex="-1"></ol></section>
 <!-- The last region, after the fold (consultant's cold read, RECOMMEND-consultant-2026-11-01-fleet-page-cold-read.md point 6):
      a way to open another document when this one fails. Where the data is from is said on every fold ("Data from …", src/ax.rs). -->
@@ -77,7 +78,7 @@
 // h leaves it.
 import { core } from "./fold-core.js";
 import { KINDS, kindView, rotorKey, rotorStart } from "./rotor.js";
-import { toDom, liveLine } from "./fold-dom.js";
+import { toDom, patch, liveLine } from "./fold-dom.js";
 import { at, beside, dataOf, docId, foldNodes, graft, haecceityOf, href as link, liveFolds, liveNodes, manifestRoot, modeOf, open, pathOf, registerWebMcp, shows, since, stamp, viewOf } from "./view.js";
 import { ENDPOINTS, intentOk, notifyHere, notifyRefresh, readNeeds, sign } from "./sign.js";
 import { embed } from "./clax.js";
@@ -93,7 +94,7 @@ if (!new URLSearchParams(location.search).has("dev")) document.querySelector("fo
 document.getElementById("reading").value = data.path;
 // why it was not read is a notice (the notices zone); the box's own note only says whose path it holds
 document.getElementById("reading-note").textContent = data.error || data.source ? "" : "Named in the address";
-let nodes = new Map(), said = "", drawn = "", failed = null, node = null, cur = 0, cameFrom = null, last = [], kept = null, clax = null, claxAt = null;
+let nodes = new Map(), said = "", drawn = "", failed = false, drawing = null, node = null, cur = 0, cameFrom = null, last = [], kept = null, clax = null, claxAt = null;
 // Needs you, live: needs.json's URL for the document it is for (none for one named in the address), and its last answer.
 const needsMeta = document.querySelector('meta[name="fold-needs"]');
 const needsUrl = needsMeta?.content && data.source && data.source === needsMeta.dataset.source ? new URL(needsMeta.content, location.href).href : null;
@@ -121,7 +122,8 @@ const refs = manifestUrl ? liveFolds(manifestUrl, { changed: async (keys) => {
 // Kept (sw.js answered from its copy): the note says since when and how long ago, and the heading is described by it, so a screen
 // reader hears it with the title as the page opens. Fresh again, it goes.
 // "Data from <source>, <when>" (src/ax.rs) says when the content was last WRITTEN, which reads as stale while nothing changes. Here it
-// also says when this page last checked it (each successful read, changed or not): "unchanged since <when> · checked <time>".
+// also says when this page last checked it (each successful read, changed or not; never one sw.js answered from its copy): "unchanged
+// since <when> · checked <time>".
 let checkedAt = null;
 function checkedLine() {
   if (drawn !== said) return; // read but not drawn yet: the time on screen is that of what is on screen
@@ -145,12 +147,12 @@ function pushOnly(main) {
   }
 }
 function stale() {
-  const p = document.getElementById("stale"), h = document.querySelector("main h1");
-  p.textContent = kept ? since(kept, new Date(), zone) : "";
+  const h = document.querySelector("main h1");
   if (kept) h?.setAttribute("aria-describedby", "stale"); else h?.removeAttribute("aria-describedby");
   const line = (id, t) => { const e = document.getElementById(id); if (e.textContent !== t) e.textContent = t; };
+  line("stale", kept ? since(kept, new Date(), zone) : "");
   line("unread", needsUrl && live?.error ? `What waits for your signature could not be read here, so nothing can be signed: ${live.error}` : "");
-  line("not-read", data.error ? `Not read: ${data.error}` : failed ? `${data.path} could not be read just now (${failed}). What is shown is from an earlier read.` : "");
+  line("not-read", data.error ? `Not read: ${data.error}` : failed ? "The data could not be read just now. What is shown is from an earlier read." : "");
   say(said_);
 }
 // The one place a notice is said (the notices zone): `m`, or "No notices" when there is none and no kept-copy note either.
@@ -198,24 +200,35 @@ function render(focus) {
     : viewOf(ax, nodes, location.hash, zone, data.source);
   if (rot.kind) v.tree = ax({ node: v.node, path: [], mode: "folds", href: "viewer", localTimeZone: zone });
   node = v.node;
-  const main = toDom(document, v.tree);
+  const next = toDom(document, v.tree);
   // The top of the document is a room of mats (Tatami design rules v0.1, Bobby 2026-11-08): its fold's one list, laid out as
   // adjoining surfaces. The tree, the list and every row are unchanged; only fold.css's main.room arrangement applies.
-  if (!rot.kind && v.path.length === 0) main.classList.add("room");
+  if (!rot.kind && v.path.length === 0) next.classList.add("room");
   // Every other fold is one mat; the subtree of the room's first mat (what needs you) keeps its "here" colour. The tree is untouched.
-  else if (!rot.kind) { main.classList.add("mat-page"); if (v.path[0] && v.path[0] === nodes.get("root")?.kids?.[0]?.id) main.classList.add("here"); }
-  document.body.classList.toggle("in-room", main.classList.contains("room") || main.classList.contains("mat-page"));
-  pushOnly(main);
-  document.querySelector("main").replaceWith(main);
-  // Clax says the fold in view: reopened with its haecceity and its rows' (clax.js embed), never left on the last fold.
-  if (clax?.mounted && v.path.join("/") !== claxAt) { claxAt = v.path.join("/"); clax.reopen(); }
-  document.title = node?.title ?? "Basis";
-  for (const li of rows()) li.addEventListener("click", e => { if (e.target.tagName !== "A") li.querySelector("a").click(); });
+  else if (!rot.kind) { next.classList.add("mat-page"); if (v.path[0] && v.path[0] === nodes.get("root")?.kids?.[0]?.id) next.classList.add("here"); }
+  document.body.classList.toggle("in-room", next.classList.contains("room") || next.classList.contains("mat-page"));
+  pushOnly(next);
+  for (const li of next.querySelectorAll("li.when")) li.dataset.from = li.textContent; // checkedLine's base
+  for (const li of next.querySelectorAll("ol.rows > li.obj")) li.addEventListener("click", e => { if (e.target.tagName !== "A") li.querySelector("a").click(); });
   // a kind's row back to the fold it was entered from names the location already, so no hashchange comes: it leaves the kind here
-  if (rot.kind) for (const a of main.querySelectorAll("ol.rows a[href^='#']")) a.addEventListener("click", e => {
+  if (rot.kind) for (const a of next.querySelectorAll("ol.rows a[href^='#']")) a.addEventListener("click", e => {
     if (docId(pathOf(a.getAttribute("href"))) !== docId(pathOf(location.hash))) return;
     e.preventDefault(); rotorDo(rotorKey(rot, "h"));
   });
+  // The view already on screen is drawn again in place (fold-dom.js patch): only what differs changes, nothing when nothing does. So
+  // the reader's place holds: scroll, focus and the cursor, each on the same row wherever it now is. If what had focus has gone, the
+  // heading takes it, never the top of the page. Another view replaces it whole.
+  const key = JSON.stringify([rot.kind, v.mode, v.path]), copy = next.cloneNode(true), on = document.querySelector("main");
+  const same = drawing?.key === key, main = same ? on : next, held = on.contains(document.activeElement) ? document.activeElement : null, row = rows()[cur];
+  if (same) patch(on, drawing.copy, next); else on.replaceWith(next);
+  drawing = { key, copy };
+  if (same && !focus) {
+    if (row?.isConnected) cur = rows().indexOf(row);
+    if (held && document.activeElement !== held) (held.isConnected ? held : main.querySelector("h1")).focus({ preventScroll: true });
+  }
+  // Clax says the fold in view: reopened with its haecceity and its rows' (clax.js embed), never left on the last fold.
+  if (clax?.mounted && v.path.join("/") !== claxAt) { claxAt = v.path.join("/"); clax.reopen(); }
+  document.title = node?.title ?? "Basis";
   // A fold's acts are forms (src/ax.rs act_form) and submit as forms, natively, in every host, Allie's too: no script takes
   // them (allie-lead 968825b4). fold serve answers the post (src/serve.rs).
   // Back out (h, ←, Backspace or the path) lands the cursor on the row you came from, as in Allie.
@@ -264,15 +277,16 @@ async function readAll() {
       return withNeeds(graft(graft(r, held), placed));
     };
     const next = stamp(await open(fold, data.url, { root: top, opts: (modified) => ({ ...(data.source ? { source: data.source } : {}), updated: modified ?? new Date().toISOString(), localTimeZone: zone }), stored: (at) => { kept = at; } }), [...held, ...placed]);
-    checkedAt = Date.now(); // read now: a check that found nothing new is still a check (Bobby 11-08: "reads as stale")
+    // read now: a check that found nothing new is still a check (Bobby 11-08: "reads as stale"). One sw.js answered from its copy
+    // checked nothing: the time stays, and over what is shown it is a failed read (a page opened on the copy says so by its heading).
+    if (!kept) { checkedAt = Date.now(); failed = false; } else if (said && !was) failed = true;
     const text = JSON.stringify([...next]);
-    failed = null;
     // the same as the last read, which may still be waiting to be drawn (it changed nothing then on screen)
     if (text === said) { stale(); checkedLine(); return drawn !== said; }
     nodes = next; said = text; stale(); return true;
   } catch (e) {
     if (!nodes.size) nodes = new Map([["root", { title: "Could not read the data", trail: [], failed: `Could not read ${data.path}: ${e?.message ?? e}` }]]);
-    else if (said) { kept = was; failed = e?.message ?? String(e); stale(); } // what is shown stays, and the failure is said
+    else if (said) { kept = was; failed = true; stale(); } // what is shown stays, and the failure is said
     return !said || drawn !== said;
   }
 }
