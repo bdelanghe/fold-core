@@ -31,7 +31,8 @@ form.reading .note{flex-basis:100%;color:var(--soft);overflow-wrap:anywhere}
    so a notice never moves the fold. In ink, not soft. */
 aside.notices{box-sizing:border-box;max-width:42rem;height:4.8em;margin:16px auto 0;padding:.4em 16px;overflow-y:auto;color:var(--ink);background:var(--card);border-left:4px solid var(--accent)}
 aside.notices p{margin:0}
-aside.notices p:empty{display:none}
+/* (an empty live region stays in the accessibility tree, at no height: one not there when its words come may not be announced) */
+aside.notices p:not([role]):empty{display:none}
 nav ol{list-style:none;margin:0;padding:0;font:var(--s-1)/1.6 var(--face)}
 nav li{display:inline}
 nav a{display:inline-block;max-width:14ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}

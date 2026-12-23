@@ -81,6 +81,35 @@ export function toDom(doc, ax, ids = { n: 0 }, row = null) {
   return e;
 }
 
+// Which of a list's rows is which from one drawing to the next: a row with acts is its forms, whole (index.html marks each with the
+// words it is for), so one whose act or words changed is a new row; any other is its link, else its class. Everything else in a fold
+// is told by its element. Where several rows have one key, the one with the same words is taken first (wordsKey).
+const rowKey = (e) => (e.tagName !== "LI" ? e.tagName : [...e.querySelectorAll("form")].map((f) => f.outerHTML).join("") || (e.querySelector("a")?.getAttribute("href") ?? e.className));
+const wordsKey = (e) => (e.tagName !== "LI" ? e.tagName : JSON.stringify([rowKey(e), ...[...e.children].filter((c) => !c.hasAttribute("aria-hidden")).map((c) => c.textContent)]));
+
+/**
+ * One fold drawn again in place, so the reader's place in it holds: `live` (the element on the page) is given what differs between
+ * `was` (a copy of it as toDom last made it) and `next` (as toDom makes it now), and nothing else in it is touched. What the page has
+ * since put on it (the cursor, the checked time, the live line) and what the browser keeps there (focus, typed words) stays.
+ */
+export function patch(live, was, next) {
+  if (was.isEqualNode(next)) return;
+  for (const { name } of [...was.attributes]) if (!next.hasAttribute(name)) live.removeAttribute(name);
+  for (const { name, value } of [...next.attributes]) if (was.getAttribute(name) !== value) live.setAttribute(name, value);
+  const old = [...was.children], on = [...live.children], now = [...next.children];
+  if (!old.length && !now.length && was.textContent === next.textContent) return;
+  // words alone, or not as it was drawn (something else put an element in it): its content whole
+  if (!old.length || !now.length || on.length !== old.length) { live.replaceChildren(...next.childNodes); return; }
+  const at = now.map(() => -1);
+  for (const key of [wordsKey, rowKey]) {
+    const left = old.map((c, i) => (at.includes(i) ? null : key(c)));
+    now.forEach((c, n) => { if (at[n] < 0 && (at[n] = left.indexOf(key(c))) >= 0) left[at[n]] = null; });
+  }
+  const put = now.map((c, n) => { if (at[n] < 0) return c; patch(on[at[n]], old[at[n]], c); return on[at[n]]; });
+  for (const c of on) if (!put.includes(c)) c.remove();
+  put.forEach((c, i) => { if (live.children[i] !== c) live.insertBefore(c, live.children[i] ?? null); });
+}
+
 /**
  * The live line for one seat, from a live snapshot ({ now, stale_s, seats: [{ seat, activity, thread?, heard, since }] }):
  * what it is doing, how long since it was heard, and whether that is an alert. No snapshot, or no row for the seat, is

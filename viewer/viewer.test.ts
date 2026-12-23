@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { core } from "../js/fold-core.ts";
-import { toDom } from "./fold-dom.js";
+import { patch, toDom } from "./fold-dom.js";
 import { at, beside, dataOf, foldNodes, graft, haecceityOf, href, liveFolds, liveNodes, manifestRoot, open, pathOf, placeIn, revalidate, segmentOf, shows, since, stamp, underived, viewOf } from "./view.js";
 import { ENDPOINTS, dec, enc, notifyHere, notifyRefresh, readNeeds, sign } from "./sign.js";
 import { aboutOf, contextOf, embed, flagUnnamed, pinOf, reportToken } from "./clax.js";
@@ -467,14 +467,41 @@ test("notify: a subscription under an old key is replaced, on Notify me and on p
 });
 
 /** sw.js run in a fake worker: its listeners, and what they did. */
-function worker(sw = "https://phobos.test/fold/sw.js") {
+function worker(sw = "https://phobos.test/fold/sw.js", caches: unknown = {}, fetch: unknown = () => {}) {
   const on: Record<string, (e: any) => void> = {}, did: any[] = [];
   const self: any = { location: new URL(sw), addEventListener: (k: string, f: any) => { on[k] = f; },
     registration: { showNotification: async (t: string, o: any) => { did.push(["show", t, o]); } }, clients: { claim: async () => {} }, skipWaiting: () => {} };
-  new Function("self", "caches", "fetch", readFileSync(join(import.meta.dir, "sw.js"), "utf8").replace("@VERSION@", "t"))(self, {}, () => {});
+  new Function("self", "caches", "fetch", readFileSync(join(import.meta.dir, "sw.js"), "utf8").replace("@VERSION@", "t"))(self, caches, fetch);
   const fire = async (k: string, e: any) => { let w: Promise<unknown> = Promise.resolve(); on[k]({ ...e, waitUntil: (p: Promise<unknown>) => { w = p; } }); await w; };
-  return { self, did, fire };
+  const get = (url: string) => { let r: any; on.fetch({ request: { method: "GET", url, cache: "no-cache", mode: "cors", headers: new Headers() }, respondWith: (p: unknown) => { r = p; } }); return r as Promise<Response>; };
+  return { self, did, fire, get };
 }
+
+test("sw: with its host asleep it answers with the kept copy, marked with when it was kept, and open says so", async () => {
+  const kept = new Map<string, Response>(), base = "https://phobos.test/fold-data/fleet/", asleep = new Set<string>();
+  const cache = { put: async (u: string, r: Response) => { kept.set(u, r); }, match: async (u: string) => kept.get(u)?.clone() };
+  const files: Record<string, string> = { [base + "page.json"]: JSON.stringify({ title: "Fleet", text: { from: "note.md" } }), [base + "note.md"]: "A note." };
+  const w = worker(undefined, { open: async () => cache }, async (r: { url: string }) => { if (asleep.has(r.url)) throw new TypeError("asleep"); return new Response(files[r.url]); });
+  const read = async () => { let at: string | null | undefined; await open(fold, base + "page.json", { fetch: ((u: string) => w.get(u)) as unknown as typeof fetch, stored: (a: string | null) => { at = a; } }); return at; };
+  const from = Date.now();
+  expect(await read()).toBeNull(); // the network's own answers
+  const to = Date.now();
+  // one file of it kept, or all of it: either way not a read of the data as it is now
+  for (const u of [base + "note.md", base + "page.json"]) {
+    asleep.add(u);
+    const at = Date.parse((await read())!);
+    expect(at).toBeGreaterThanOrEqual(from);
+    expect(at).toBeLessThanOrEqual(to);
+  }
+});
+
+test("open: a `from` file that could not be read is counted, whether refused or never answered", async () => {
+  const body = JSON.stringify({ title: "Fleet", text: { from: "a.md" }, sections: [{ id: "x", title: "X", text: { from: "b.md" } }] });
+  const read = async (file: (u: string) => Response) => { let got: unknown[] = [];
+    await open(fold, "https://data.test/page.json", { fetch: (async (u: string) => (u.endsWith("page.json") ? new Response(body) : file(u))) as unknown as typeof fetch, stored: (...a: unknown[]) => { got = a; } }); return got; };
+  expect(await read(() => new Response("Words."))).toEqual([null, 0]);
+  expect(await read((u) => { if (u.endsWith("a.md")) throw new TypeError("gone"); return new Response("", { status: 404 }); })).toEqual([null, 2]);
+});
 
 test("sw: a push shows the item's one line, tagged by it, and a tap opens its fold in the viewer", async () => {
   const w = worker(), push = (d: unknown) => w.fire("push", { data: { json: () => d } });
@@ -798,9 +825,11 @@ test("rotor: no layout shift: the drawer is fixed out of the page's flow, outsid
   expect(css).toMatch(/section\.rotor\{position:fixed;/);
   expect(html).toContain('<section id="rotor" class="rotor" aria-label="Kinds" hidden><ol id="rotor-kinds" role="listbox"');
   expect(html.indexOf('id="rotor"')).toBeGreaterThan(html.indexOf("</main>"));
-  // its words go through say(), the notices zone's one live region (#notice, role=status), never a region of its own
+  // its words go through say(), in the notices zone's live region (#notice, role=status), never a region of its own
   expect(html).toContain("if (fx.say) say(fx.say);");
-  expect((html.match(/aria-live|role="status"/g) ?? []).length).toBe(1);
+  const zone = html.slice(html.indexOf('<aside id="notices"'), html.indexOf("</aside>"));
+  expect(zone.match(/<p id="[^"]*"(?= role="status")/g)).toEqual(['<p id="failed"', '<p id="notice"']);
+  expect((html.match(/aria-live|role="status"/g) ?? []).length).toBe(2);
 });
 
 // WebMCP (view.js registerWebMcp): read-only tools over the folds already read; none where the browser has no modelContext.
@@ -886,4 +915,366 @@ test("a read that never answers fails after its wait, so the reads after it stil
   });
   expect(await Promise.all([load(), load()])).toEqual(["failed", "read"]);
   expect(good).toBe(1);
+});
+
+// index.html's own reading and notice code, run against a stub page: what it says and what it asks to be drawn.
+const cut = (from: string, to: string) => {
+  const html = readFileSync(join(import.meta.dir, "index.html"), "utf8"), a = html.indexOf(from), b = html.indexOf(to, a);
+  if (a < 0 || b < 0) throw new Error(from);
+  return html.slice(a, b + to.length);
+};
+/** `reads`: each read's folds, or its failure; `kept` on them is when the copy answered with was kept (sw.js), `missed` how many
+ * `from` files could not be read. */
+function pageReads(reads: ((stored: (at: string | null, missed: number) => void) => Promise<Map<string, unknown> & { kept?: string; missed?: number }>)[]) {
+  const code = [cut("let checkedAt = null;", "\n}\n"), cut("function stale()", "\n}\n"), cut("let said_ = null;", "\n}\n"), cut("async function readAll()", "\n}\n")].join("\n");
+  const els = new Map<string, any>(), when: any = { dataset: {}, textContent: "Data from x, Mon 1", querySelector: () => null }, written: string[] = [];
+  const el = (id: string) => { let t = ""; return { get textContent() { return t; }, set textContent(s: string) { t = s; if (id === "failed") written.push(s); } }; };
+  const document = {
+    getElementById: (id: string) => els.get(id) ?? els.set(id, el(id)).get(id),
+    querySelector: () => null, querySelectorAll: () => [when],
+  };
+  return new Function("document", "open", "when", "written", `
+    const data = { url: "u", path: "/page.json" }, needsUrl = null, folds = null, refs = null, zone = "UTC", fold = null;
+    const since = (at) => "Not updated since " + at, stamp = (n) => n, graft = (r) => r;
+    let nodes = new Map(), said = "", drawn = "", failed = false, asks = [], kept = null, live = null, placed = [];
+    ${code}
+    return { read: readAll, when, draw: () => { drawn = said; checkedLine(); }, line: () => document.getElementById("failed").textContent,
+      written, kept: () => kept, checked: () => checkedAt, age: (t) => { checkedAt = t; } };`)(document, async (_f: unknown, _u: string, o: any) => { const n = await reads.shift()!(o.stored); o.stored(n.kept ?? null, n.missed ?? 0); return n; }, when, written);
+}
+
+test("page: a read not drawn yet keeps the old checked time, and the next read asks for it to be drawn", async () => {
+  const one = async () => new Map([["root", 1]]), two = async () => new Map([["root", 2]]);
+  const page = pageReads([one, two, two, two]);
+  expect(await page.read()).toBe(true);
+  page.draw();
+  page.when.textContent = "shown";
+  expect(await page.read()).toBe(true); // changed; the page does not draw it (nothing on screen changed by the caller's test)
+  expect(page.when.textContent).toBe("shown");
+  expect(await page.read()).toBe(true); // the same again, still not drawn
+  expect(page.when.textContent).toBe("shown");
+  page.draw();
+  expect(page.when.textContent).toContain("checked");
+  expect(await page.read()).toBe(false);
+});
+
+test("page: a failed read says so over what is shown, and the words go once a read works", async () => {
+  const one = async () => new Map([["root", 1]]), bad = (why: string) => async () => { throw new Error(why); };
+  const words = "The data could not be read just now. What is shown is from an earlier read.";
+  const page = pageReads([one, bad("no answer"), bad("502"), bad("no answer"), one, bad("502")]);
+  await page.read();
+  page.draw();
+  expect(page.line()).toBe("");
+  // put in the live region once for as long as reads fail, however each failed: so announced once
+  for (let i = 0; i < 3; i++) { expect(await page.read()).toBe(false); expect(page.line()).toBe(words); }
+  expect(page.written).toEqual([words]);
+  expect(await page.read()).toBe(false);
+  expect(page.line()).toBe("");
+  await page.read(); // failing again is said again
+  expect(page.written).toEqual([words, "", words]);
+});
+
+test("page: the failed read's live region is there from the start, never hidden while it is empty", () => {
+  const html = readFileSync(join(import.meta.dir, "index.html"), "utf8"), css = readFileSync(join(import.meta.dir, "fold.css"), "utf8");
+  expect(html).toContain('<p id="failed" role="status"></p>');
+  expect([...css.matchAll(/([^{}]*:empty[^{}]*)\{[^}]*display:none/g)].map((m) => m[1].trim().split("\n").pop())).toEqual(["aside.notices p:not([role]):empty"]);
+});
+
+test("page: a read answered from the kept copy does not move the checked time, and is said as a failed read, once", async () => {
+  const kept = "2026-12-23T14:05:00.000Z", fresh = async () => new Map([["root", 1]]), old = async () => Object.assign(new Map([["root", 1]]), { kept });
+  const page = pageReads([fresh, old, old, fresh]);
+  await page.read();
+  page.draw();
+  page.age(1000);
+  const said = page.when.textContent = "Data from x, unchanged since Mon 1 · checked " + new Intl.DateTimeFormat([], { timeZone: "UTC", hour: "numeric", minute: "2-digit", second: "2-digit" }).format(1000);
+  for (let i = 0; i < 2; i++) {
+    expect(await page.read()).toBe(false);
+    expect([page.checked(), page.when.textContent, page.kept()]).toEqual([1000, said, kept]);
+  }
+  expect(page.written).toEqual(["The data could not be read just now. What is shown is from an earlier read."]);
+  await page.read();
+  expect(page.checked()).toBeGreaterThan(1000);
+  expect([page.kept(), page.line()]).toEqual([null, ""]);
+});
+
+test("page: opened on the kept copy it claims no check; the note says since when, by the heading, and nothing is announced over it", async () => {
+  const page = pageReads([async () => Object.assign(new Map([["root", 1]]), { kept: "2026-12-23T14:05:00.000Z" })]);
+  expect(await page.read()).toBe(true);
+  page.draw();
+  expect([page.checked(), page.when.textContent, page.written]).toEqual([null, "Data from x, Mon 1", []]);
+});
+
+test("page: opened on the kept copy, the next read kept too says nothing more", async () => {
+  const old = async () => Object.assign(new Map([["root", 1]]), { kept: "2026-12-23T14:05:00.000Z" }), page = pageReads([old, old, old]);
+  for (let i = 0; i < 3; i++) { await page.read(); page.draw(); }
+  expect([page.written, page.checked()]).toEqual([[], null]);
+});
+
+test("page: a read that fails after its copy was told of leaves what is shown as fresh, or as kept, as it was", async () => {
+  const kept = "2026-12-23T14:05:00.000Z", fresh = async () => new Map([["root", 1]]), old = async () => Object.assign(new Map([["root", 1]]), { kept });
+  const late = (at: string | null) => async (stored: (a: string | null, m: number) => void) => { stored(at, 0); throw new Error("not folded"); };
+  let page = pageReads([fresh, late(kept)]);
+  await page.read(); page.draw(); await page.read();
+  expect(page.kept()).toBeNull();
+  page = pageReads([old, late(null)]);
+  await page.read(); page.draw(); await page.read();
+  expect(page.kept()).toBe(kept);
+});
+
+test("page: with a `from` file missing the checked time stays, and the document's own read has not failed", async () => {
+  const page = pageReads([async () => new Map([["root", 1]]), async () => Object.assign(new Map([["root", 1]]), { missed: 1 })]);
+  await page.read(); page.draw(); page.age(1000);
+  await page.read();
+  expect([page.checked(), page.written]).toEqual([1000, []]);
+});
+
+test("page: the render marks what it drew", () => {
+  const html = readFileSync(join(import.meta.dir, "index.html"), "utf8"), a = html.indexOf("function render(focus)");
+  expect(html.slice(a, html.indexOf("\n}\n", a))).toContain("drawn = said;");
+});
+
+/** As much of a browser's DOM as index.html's render uses. An element taken out of the page, or moved in it, loses focus, as in a
+ * browser; every element put in, taken out or moved is counted (`moves`). */
+function page() {
+  const at = { focus: null as any, moves: 0, submits: [] as any[], signed: [] as any[], on: {} as Record<string, (e: any) => any> };
+  class T { parent: any = null; constructor(public data: string) {} get textContent() { return this.data; } cloneNode() { return new T(this.data); } get outerHTML() { return this.data; } }
+  class E {
+    parent: any = null; childNodes: any[] = []; attrs = new Map<string, string>(); clicks: ((e: any) => void)[] = []; tagName: string;
+    dataset: any = new Proxy({}, { get: (_, k: string) => this.attrs.get(`data-${k}`), set: (_, k: string, v) => { this.attrs.set(`data-${k}`, String(v)); return true; } });
+    classList = { list: () => (this.attrs.get("class") ?? "").split(" ").filter(Boolean), contains: (c: string) => this.classList.list().includes(c), add: (c: string) => { this.classList.toggle(c, true); },
+      toggle: (c: string, on: boolean) => { const l = this.classList.list().filter((x: string) => x !== c); this.attrs.set("class", (on ? [...l, c] : l).join(" ")); } };
+    constructor(tag: string) { this.tagName = tag.toUpperCase(); }
+    get attributes() { return [...this.attrs].map(([name, value]) => ({ name, value })); }
+    getAttribute(k: string) { return this.attrs.get(k) ?? null; } hasAttribute(k: string) { return this.attrs.has(k); }
+    setAttribute(k: string, v: unknown) { this.attrs.set(k, String(v)); } removeAttribute(k: string) { this.attrs.delete(k); }
+    get children() { return this.childNodes.filter((c) => c instanceof E); }
+    get textContent(): string { return this.childNodes.map((c) => c.textContent).join(""); }
+    set textContent(s: string) { this.replaceChildren(...(s ? [new T(s)] : [])); }
+    get isConnected(): boolean { return this === body || !!this.parent?.isConnected; }
+    contains(e: any): boolean { return !!e && (e === this || this.contains(e.parent)); }
+    out(c: any) { if (!c.parent) return; if (c instanceof E && c.isConnected) { at.moves++; if (c.contains(at.focus)) at.focus = null; } c.parent.childNodes = c.parent.childNodes.filter((x: any) => x !== c); c.parent = null; }
+    insertBefore(c: any, ref: any) { this.out(c); this.childNodes.splice(ref ? this.childNodes.indexOf(ref) : this.childNodes.length, 0, c); c.parent = this; if (c instanceof E && c.isConnected) at.moves++; }
+    append(...cs: any[]) { for (const c of cs) this.insertBefore(c, null); }
+    remove() { this.out(this); }
+    replaceChildren(...cs: any[]) { for (const c of [...this.childNodes]) this.out(c); this.append(...cs); }
+    replaceWith(e: any) { this.parent.insertBefore(e, this); this.remove(); }
+    cloneNode() { const e = new E(this.tagName); e.attrs = new Map(this.attrs); for (const c of this.childNodes) e.append(c.cloneNode()); return e; }
+    get outerHTML(): string { return `<${this.tagName}${this.attributes.map((a) => ` ${a.name}="${a.value}"`).sort().join("")}>${this.childNodes.map((c) => c.outerHTML).join("")}</>`; }
+    isEqualNode(e: any) { return this.outerHTML === e.outerHTML; }
+    is(s: string) { const [, tag, cls, attr, starts] = /^(\w*)(?:\.(\w+))?(?:\[([\w-]+)(?:\^='(.*)')?\])?$/.exec(s)!; return (!tag || this.tagName === tag.toUpperCase()) && (!cls || this.classList.contains(cls)) && (!attr || (this.attrs.get(attr)?.startsWith(starts ?? "") ?? false)); }
+    // "a b" and "a > b"
+    matches(sel: string) { const s = sel.split(" "); const up = (e: any, i: number): boolean => i < 0 || (s[i] === ">" ? !!e.parent?.is(s[i - 1]) && up(e.parent, i - 2) : (() => { for (let p = e.parent; p; p = p.parent) if (p.is(s[i]) && up(p, i - 1)) return true; return false; })()); return this.is(s.at(-1)!) && up(this, s.length - 2); }
+    querySelectorAll(sel: string): any[] { return this.children.flatMap((c) => [...(c.matches(sel) ? [c] : []), ...c.querySelectorAll(sel)]); }
+    querySelector(sel: string) { return this.querySelectorAll(sel)[0] ?? null; }
+    closest(sel: string): any { return this.matches(sel) ? this : this.parent?.closest(sel) ?? null; }
+    addEventListener(_: string, f: (e: any) => void) { this.clicks.push(f); }
+    requestSubmit() { at.submits.push(this); }
+    click() { for (let e: any = this; e; e = e.parent) for (const f of e.clicks) f({ target: this, preventDefault: () => {} }); }
+    focus() { if (this.isConnected) at.focus = this; }
+  }
+  for (const [p, a] of [["id", "id"], ["className", "class"], ["tabIndex", "tabindex"], ["href", "href"], ["type", "type"], ["target", "target"], ["rel", "rel"]])
+    Object.defineProperty(E.prototype, p, { get(this: E) { return this.attrs.get(a) ?? ""; }, set(this: E, v) { this.attrs.set(a, String(v)); } });
+  const body: any = new E("body"), main: any = new E("main");
+  body.append(main, ...["stale", "unread", "not-read", "failed", "notice"].map((id) => { const p: any = new E("p"); p.id = id; return p; }));
+  const find = (e: any, id: string): any => e.children.map((c: any) => (c.id === id ? c : find(c, id))).find(Boolean) ?? null;
+  const document = { body, title: "", createElement: (t: string) => new E(t), getElementById: (id: string) => find(body, id), querySelector: (s: string) => body.querySelector(s), querySelectorAll: (s: string) => body.querySelectorAll(s),
+    get activeElement() { return at.focus ?? body; }, addEventListener: (k: string, f: any) => { at.on[k] = f; } };
+  // index.html's own render, over the core's tree and fold-dom.js
+  const code = [cut("let checkedAt = null;", "\n}\n"), cut("function pushOnly(main)", "\n}\n"), cut("function stale()", "\n}\n"), cut("let said_ = null;", "\n}\n"), cut("const rows = ()", "\n"), cut("function markActs(main)", "\n}\n"), cut("const actsOf = ", "\n"), cut("function render(focus)", "\n}\n"), cut("function move(i", "\n}\n"),
+    cut('addEventListener("keydown"', "\n});\n"), cut('document.addEventListener("submit"', "\n});\n")].join("\n");
+  const view = new Function("document", "location", "ax", "toDom", "patch", "viewOf", "docId", "pathOf", "since", "addEventListener", "sign", `
+    const data = {}, zone = "UTC", needsUrl = null, live = null, failed = false, clax = null, href = () => "", rotorKey = () => null, here = () => ({}), modeOf = () => "folds", intentOk = () => true, ENDPOINTS = { approve: 1, decline: 1 }, load = async () => {};
+    let reread = false, asks = [], keyAt = {}, nodes, said = "", drawn = "", drawing = null, node = null, cur = 0, cameFrom = null, kept = null, claxAt = null, pushOn = null, rot = { kind: "" };
+    ${code}
+    const read = (n, w = []) => { nodes = n; asks = w; said = JSON.stringify([...n, w]); checkedAt = Date.now(); };
+    return { read, draw: (n, focus = false, w = []) => { read(n, w); render(focus); }, move, rows, cur: () => cur };`);
+  const location = { hash: "#/" };
+  return { document, location, at, E, view: view(document, location, ax, toDom, patch, viewOf, (p: string[]) => (p.length ? p.join("~") : "root"), pathOf, since,
+    (k: string, f: any) => { at.on[k] = f; }, async (...a: any[]) => { at.signed.push(a.slice(0, 3)); return { ok: false, said: "Not signed." }; }) };
+}
+const folded = async (root: unknown, updated = "2026-12-23T12:00:00Z") => { const o = origin("redraw", { root }); return open(fold, o.url, { fetch: o.fetch, opts: () => ({ source: "fleet-map", updated, localTimeZone: "UTC" }) }); };
+const row = (id: string, summary = `About ${id}`) => ({ id, title: `Row ${id}`, summary });
+
+test("redraw: the same folds again put nothing in the page and take nothing out", async () => {
+  const p = page(), root = { title: "Fleet", text: "Its words.", items: [row("a"), row("b")] };
+  p.view.draw(await folded(root), true);
+  const main = p.document.querySelector("main"), link = p.view.rows()[1].querySelector("a");
+  expect(p.document.querySelector("li.when").textContent).toContain("· checked ");
+  link.focus();
+  p.at.moves = 0;
+  p.view.draw(await folded(root));
+  expect(p.at.moves).toBe(0);
+  expect(p.document.querySelector("main")).toBe(main);
+  expect(p.document.activeElement).toBe(link);
+});
+
+test("redraw: a change touches its own row; focus, the cursor and what the browser keeps stay on theirs, wherever they now are", async () => {
+  const p = page();
+  p.view.draw(await folded({ title: "Fleet", items: [row("a"), row("b"), row("c")] }), true);
+  const main = p.document.querySelector("main"), h1 = main.querySelector("h1"), [a, b, c] = p.view.rows(), link = b.querySelector("a");
+  p.view.move(1);
+  link.focus();
+  c.setAttribute("open", ""); // as a disclosure the reader opened
+  // a row before it, another gone, its own hint and the page's title new
+  const next = await folded({ title: "Fleet now", items: [row("new"), row("b", "Changed"), row("c")] });
+  p.view.draw(next);
+  expect(p.document.querySelector("main")).toBe(main);
+  expect(main.querySelector("h1")).toBe(h1);
+  expect(h1.textContent).toBe("Fleet now");
+  const rows = p.view.rows();
+  expect(rows.map((r: any) => r.querySelector("a").textContent)).toEqual(["Row new", "Row b", "Row c"]);
+  expect([rows[1], rows[2], a.isConnected]).toEqual([b, c, false]);
+  expect(b.querySelector("span.hint").textContent).toBe("Changed");
+  expect(c.hasAttribute("open")).toBe(true);
+  expect(p.document.activeElement).toBe(link);
+  expect([p.view.cur(), b.classList.contains("cur"), rows[0].classList.contains("cur")]).toEqual([1, true, false]);
+  // what is on the page is what a fresh drawing of the same folds has
+  const q = page();
+  q.view.draw(next, true);
+  q.view.move(1);
+  q.view.rows()[2].setAttribute("open", "");
+  const words = (d: any) => d.querySelector("main").outerHTML.replace(/checked [^<]*/g, "checked");
+  expect(words(p.document)).toBe(words(q.document));
+  // a row goes in where it says: the kept rows' own listener, once, and the new one's
+  let went: string[] = [];
+  for (const r of rows) r.querySelector("a").addEventListener("click", () => went.push(r.querySelector("a").href));
+  for (const r of rows) r.querySelector("span.hint").click();
+  expect(went).toEqual(["#/new", "#/b", "#/c"]);
+});
+
+test("redraw: rows in another order keep focus and the cursor on the same row", async () => {
+  const p = page();
+  p.view.draw(await folded({ title: "Fleet", items: [row("a"), row("b"), row("c")] }), true);
+  p.view.move(2);
+  const c = p.view.rows()[2], link = c.querySelector("a");
+  link.focus();
+  p.view.draw(await folded({ title: "Fleet", items: [row("c"), row("a"), row("b")] }));
+  expect(p.view.rows()[0]).toBe(c);
+  expect([p.document.activeElement, p.view.cur()]).toEqual([link, 0]);
+});
+
+test("redraw: when what had focus has gone, the heading has it; another fold is drawn whole", async () => {
+  const p = page();
+  p.view.draw(await folded({ title: "Fleet", items: [row("a"), row("b")] }), true);
+  p.view.rows()[1].querySelector("a").focus();
+  const nodes = await folded({ title: "Fleet", items: [row("a")] });
+  p.view.draw(nodes);
+  const main = p.document.querySelector("main");
+  expect(p.document.activeElement).toBe(main.querySelector("h1"));
+  p.location.hash = "#/a";
+  p.view.draw(nodes, true);
+  expect(p.document.querySelector("main")).not.toBe(main);
+  expect(p.document.activeElement.textContent).toBe("Row a");
+});
+
+test("redraw: a focused button never becomes another act's", () => {
+  const { E } = page();
+  const act = (id: string) => { const li: any = new E("li"), f: any = new E("form"), b: any = new E("button"); li.className = "prop act"; f.setAttribute("data-intent", id); b.textContent = "Approve"; f.append(b); li.append(f); return li; };
+  const list = (...ids: string[]) => { const ol: any = new E("ol"); ol.append(...ids.map(act)); return ol; };
+  const live = list("one", "two"), [one, two] = live.children;
+  patch(live, list("one", "two"), list("two", "three"));
+  expect(live.children[0]).toBe(two);
+  expect(live.children.length).toBe(2);
+  expect(live.children.includes(one)).toBe(false);
+  expect(one.querySelector("form").dataset.intent).toBe("one");
+});
+
+test("redraw: a new time for the data is shown, checked, in the row it was in", async () => {
+  const p = page(), root = { title: "Fleet", items: [row("a")] };
+  p.view.draw(await folded(root), true);
+  const when = p.document.querySelector("li.when"), first = when.textContent;
+  p.view.draw(await folded(root, "2026-12-24T09:30:00Z"));
+  expect(p.document.querySelector("li.when")).toBe(when);
+  expect(first).toContain("Dec 23");
+  expect(when.textContent).toMatch(/^Data from fleet-map, unchanged since .*Dec 24.* · checked /);
+});
+
+test("redraw: a view replaced with no focus asked for hands its focus on: to the same row's link, else to the heading", async () => {
+  const p = page(), nodes = await folded({ title: "Fleet", items: [row("a"), row("b")] });
+  p.view.draw(nodes, true);
+  p.document.querySelector("main h1").focus();
+  p.location.hash = "#/a"; // another view, drawn as a read's redraw is
+  p.view.draw(nodes);
+  expect(p.document.activeElement).toBe(p.document.querySelector("main h1"));
+  expect(p.document.activeElement.textContent).toBe("Row a");
+});
+
+test("redraw: of two rows with one link, the reader's stays when the other goes, and so does the second of two lines", async () => {
+  const { E } = page(), li = (href: string, words: string) => { const l: any = new E("li"), n: any = new E("span"), a: any = new E(href ? "a" : "span"); n.setAttribute("aria-hidden", "true"); l.className = href ? "obj" : "prop"; if (href) a.href = href; a.textContent = words; l.append(n, a); return l; };
+  const list = (...rows: any[]) => { const ol: any = new E("ol"); ol.append(...rows.map(([h, w]: string[], i: number) => { const l = li(h, w); l.children[0].textContent = String(i + 1); return l; })); return ol; };
+  for (const h of ["https://example.test/same", ""]) {
+    const live = list([h, "One"], [h, "Two"]), two = live.children[1], next = list([h, "Two"]);
+    patch(live, list([h, "One"], [h, "Two"]), next.cloneNode());
+    expect(live.children.length).toBe(1);
+    expect(live.children[0]).toBe(two);
+    expect(live.outerHTML).toBe(next.outerHTML);
+  }
+});
+
+/** Needs you's own fold (goldens/needs/overlay.json) with `text` as what its first intent signs. */
+async function approval(text: string) {
+  const { input } = read(goldens, "needs", "overlay.json")[0], [first, ...rest] = input.needs.waiting, waiting = [{ ...first, text }, ...rest];
+  const nodes = await open(fold, "https://data.test/page.json", { fetch: (async () => new Response(JSON.stringify(input.root))) as unknown as typeof fetch, opts: () => ({ localTimeZone: "UTC" }),
+    root: (root: unknown) => needs({ root, needs: { ...input.needs, waiting }, now: input.now }) });
+  return [nodes, waiting] as const;
+}
+
+test("redraw: an item with acts whose words changed is a new row: the heading has focus, the change is said, each time, and Enter asks again", async () => {
+  const p = page(), status = () => p.document.getElementById("notice").textContent, button = () => p.document.querySelector("form button");
+  p.location.hash = "#/needs/approvals/needs-sign-0123456789ab";
+  const [one, asks] = await approval("Route the plan.");
+  p.view.draw(one, true, asks);
+  const first = button();
+  first.focus();
+  // the same words again, whoever else is waiting: the button is the reader's still
+  p.view.draw((await approval("Route the plan."))[0], false, asks.slice(0, 1));
+  expect([p.document.activeElement === first, status()]).toEqual([true, "No notices"]);
+  const [two, other] = await approval("Route the other plan.");
+  p.view.draw(two, false, other);
+  expect([first.isConnected, button() === first]).toEqual([false, false]);
+  expect(p.document.activeElement).toBe(p.document.querySelector("main h1"));
+  expect(status()).toMatch(/^This item changed at .+\. Read it again before you answer\.$/);
+  // Enter on the heading runs the first act, but not on words that changed under the reader: it says so, then does
+  const enter = () => p.at.on.keydown({ key: "Enter", target: p.document.activeElement, preventDefault: () => {} });
+  enter();
+  expect([p.at.submits.length, status()]).toEqual([0, "Nothing was done: this item has changed. Read it, then press Enter again."]);
+  enter();
+  expect(p.at.submits.length).toBe(1);
+  // words its fold shows the same way, or a reader not on the button, make no difference
+  p.view.draw(two, false, [{ ...other[0], to: "another-seat" }]);
+  expect(status()).toMatch(/^This item changed at /);
+});
+
+test("submit: what is signed is held to the words on the page, not to a newer read's that is not drawn", async () => {
+  const p = page(), [one, asks] = await approval("Route the plan."), [two, other] = await approval("Route the other plan.");
+  p.location.hash = "#/needs/approvals/needs-sign-0123456789ab";
+  p.view.draw(one, true, asks);
+  p.view.read(two, other);
+  await p.at.on.submit({ target: p.document.querySelector("form"), preventDefault: () => {} });
+  expect(p.at.signed).toEqual([["0123456789ab", "approve", { to: "personal-assistant", text: "Route the plan." }]]);
+});
+
+test("redraw: a row that carries its acts is known by them, not by its number; other words make it a new row, its link focused", async () => {
+  const p = page(), w = (id: string, text: string) => ({ id, to: "a-seat", text });
+  // the core's list, each row given its intent's form as a row may carry it
+  const draw = async (rows: { id: string; text: string }[]) => {
+    const real = p.E.prototype.querySelectorAll, nodes = await folded({ title: "Approvals", items: rows.map((r) => row(r.id)) });
+    let done = false;
+    p.E.prototype.querySelectorAll = function (s: string) { // as render first looks at the new drawing
+      if (!done && this.tagName === "MAIN" && !this.isConnected && s === "form[data-push]") { done = true;
+        for (const [i, li] of real.call(this, "li.obj").entries()) { const f: any = new p.E("form"), b: any = new p.E("button"); f.setAttribute("data-intent", rows[i].id); f.setAttribute("data-call", "approve"); b.textContent = "Sign"; f.append(b); li.append(f); } }
+      return real.call(this, s);
+    };
+    try { p.view.draw(nodes, false, rows.map((r) => w(r.id, r.text))); } finally { p.E.prototype.querySelectorAll = real; }
+    expect(done).toBe(true);
+  };
+  await draw([{ id: "a", text: "A" }, { id: "b", text: "B" }]);
+  const b = p.view.rows()[1].querySelector("button");
+  b.focus();
+  await draw([{ id: "new", text: "N" }, { id: "a", text: "A" }, { id: "b", text: "B" }]);
+  expect(p.view.rows()[2].querySelector("button")).toBe(b);
+  expect(p.document.activeElement).toBe(b);
+  await draw([{ id: "new", text: "N" }, { id: "a", text: "A" }, { id: "b", text: "Other" }]);
+  expect(b.isConnected).toBe(false);
+  expect(p.document.activeElement).toBe(p.view.rows()[2].querySelector("a"));
+  expect(p.document.getElementById("notice").textContent).toMatch(/^Row b changed at /);
 });
