@@ -887,3 +887,54 @@ test("a read that never answers fails after its wait, so the reads after it stil
   expect(await Promise.all([load(), load()])).toEqual(["failed", "read"]);
   expect(good).toBe(1);
 });
+
+// index.html's own reading and notice code, run against a stub page: what it says and what it asks to be drawn.
+function pageReads(reads: (() => Promise<Map<string, unknown>>)[]) {
+  const html = readFileSync(join(import.meta.dir, "index.html"), "utf8");
+  const cut = (from: string, to: string) => { const a = html.indexOf(from), b = html.indexOf(to, a); if (a < 0 || b < 0) throw new Error(from); return html.slice(a, b + to.length); };
+  const code = [cut("let checkedAt = null;", "\n}\n"), cut("function stale()", "\n}\n"), cut("let said_ = null;", "\n}\n"), cut("async function readAll()", "\n}\n")].join("\n");
+  const els = new Map<string, any>(), when: any = { dataset: {}, textContent: "Data from x, Mon 1", querySelector: () => null };
+  const document = {
+    getElementById: (id: string) => els.get(id) ?? els.set(id, { textContent: "" }).get(id),
+    querySelector: () => null, querySelectorAll: () => [when],
+  };
+  return new Function("document", "open", "when", `
+    const data = { url: "u", path: "/page.json" }, needsUrl = null, folds = null, refs = null, zone = "UTC", fold = null;
+    const since = (at) => "Not updated since " + at, stamp = (n) => n, graft = (r) => r;
+    let nodes = new Map(), said = "", drawn = "", failed = null, kept = null, live = null, placed = [];
+    ${code}
+    return { read: readAll, when, draw: () => { drawn = said; checkedLine(); }, line: () => document.getElementById("not-read").textContent,
+      kept: () => kept, age: (t) => { checkedAt = t; } };`)(document, async (_f: unknown, _u: string, o: any) => { const n = await reads.shift()!(); o.stored(null); return n; }, when);
+}
+
+test("page: a read not drawn yet keeps the old checked time, and the next read asks for it to be drawn", async () => {
+  const one = async () => new Map([["root", 1]]), two = async () => new Map([["root", 2]]);
+  const page = pageReads([one, two, two, two]);
+  expect(await page.read()).toBe(true);
+  page.draw();
+  page.when.textContent = "shown";
+  expect(await page.read()).toBe(true); // changed; the page does not draw it (nothing on screen changed by the caller's test)
+  expect(page.when.textContent).toBe("shown");
+  expect(await page.read()).toBe(true); // the same again, still not drawn
+  expect(page.when.textContent).toBe("shown");
+  page.draw();
+  expect(page.when.textContent).toContain("checked");
+  expect(await page.read()).toBe(false);
+});
+
+test("page: a failed read says so over what is shown, and the words go once a read works", async () => {
+  const one = async () => new Map([["root", 1]]), bad = async () => { throw new Error("no answer"); };
+  const page = pageReads([one, bad, one]);
+  await page.read();
+  page.draw();
+  expect(page.line()).toBe("");
+  expect(await page.read()).toBe(false);
+  expect(page.line()).toBe("/page.json could not be read just now (no answer). What is shown is from an earlier read.");
+  expect(await page.read()).toBe(false);
+  expect(page.line()).toBe("");
+});
+
+test("page: the render marks what it drew", () => {
+  const html = readFileSync(join(import.meta.dir, "index.html"), "utf8"), a = html.indexOf("function render(focus)");
+  expect(html.slice(a, html.indexOf("\n}\n", a))).toContain("drawn = said;");
+});
