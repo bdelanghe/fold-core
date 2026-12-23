@@ -86,6 +86,14 @@ export function toDom(doc, ax, ids = { n: 0 }, row = null) {
  * what it is doing, how long since it was heard, and whether that is an alert. No snapshot, or no row for the seat, is
  * "Status unknown.": never a made-up state. `down` (the stream itself dropped, at that time) reads as offline since then.
  */
+// Needs you's two notification acts (src/needs.rs PUSH_ACTS): only the one that would change something on this device is shown
+// (`pushOn`: whether it is notified now; null, not known yet, reads as not). Both are forms in the ONE row a fold's acts share
+// (src/ax.rs: its acts are one listitem, "prop act"), so only the form goes, never that row: removing the row took both.
+export function pushOnly(main, pushOn) {
+  const keep = pushOn === true ? "unsubscribe" : "subscribe";
+  for (const f of [...main.querySelectorAll("form[data-push]")]) if (f.getAttribute("data-push") !== keep) f.remove();
+}
+
 export function liveLine(snap, seat, now = Date.now(), down = null) {
   const hhmm = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   if (down != null) return { state: `Offline since ${hhmm(down)}.`, age: "", alert: true };
