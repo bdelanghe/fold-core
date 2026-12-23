@@ -24,17 +24,19 @@ export const froms = (o) =>
  * so the core notes it as fold.ts does. `opts(modified)` gives the fold's options from the document's Last-Modified (an ISO time, or
  * null when it has none). `stored(at)` is told when the copy read was kept (sw.js's Fold-Stored, an ISO time), or null for a fresh one.
  * `root(r)` is given the document before it is folded, and what it returns (or resolves to) is folded (Needs you read live: the core's
- * `needs`, which may wait for its own read, begun beside this one).
+ * `needs`, which may wait for its own read, begun beside this one). A read with no answer in `wait` ms fails: the viewer reads one at a
+ * time (coalesce), so one that never ended would hold every read after it, and the page would stay on its last fold for good.
  */
-export async function open(fold, url, { fetch = globalThis.fetch, opts = () => ({}), stored = () => {}, root: live = (r) => r } = {}) {
-  const r = await fetch(url, { cache: "no-cache" });
+export async function open(fold, url, { fetch = globalThis.fetch, opts = () => ({}), stored = () => {}, root: live = (r) => r, wait = 30_000 } = {}) {
+  const signal = AbortSignal.timeout(wait);
+  const r = await fetch(url, { cache: "no-cache", signal });
   if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText ?? ""}`.trim());
   const kept = r.headers?.get?.("fold-stored");
   stored(kept && !Number.isNaN(Date.parse(kept)) ? new Date(kept).toISOString() : null);
   const root = await r.json();
   const files = {};
   await Promise.all(froms(root).map(async (p) => {
-    try { const f = await fetch(new URL(p, url).href, { cache: "no-cache" }); if (f.ok) files[p] = await f.text(); } catch {}
+    try { const f = await fetch(new URL(p, url).href, { cache: "no-cache", signal }); if (f.ok) files[p] = await f.text(); } catch {}
   }));
   const modified = r.headers?.get?.("last-modified");
   const whole = await live(root);
@@ -190,7 +192,7 @@ export function coalesce(fn) {
   let running = null, queued = null;
   const run = () => (running = Promise.resolve().then(fn).finally(() => { running = null; }));
   return () => {
-    if (!running) return run();
+    if (!running && !queued) return run(); // (one queued starts just after the last ends: a call between the two shares it)
     return (queued ??= running.catch(() => {}).then(() => { queued = null; return run(); }));
   };
 }

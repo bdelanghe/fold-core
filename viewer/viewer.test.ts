@@ -867,3 +867,23 @@ test("coalesce: one run at a time, and every call made during it shares one more
   const e = f(); await new Promise((r) => setTimeout(r, 0)); release();
   expect(await e).toBe(3);
 });
+
+test("coalesce: a call made as one run ends, before the queued one starts, shares the queued one", async () => {
+  let at = 0, most = 0, runs = 0;
+  const f = coalesce(async () => { runs++; most = Math.max(most, ++at); await new Promise((r) => setTimeout(r, 5)); at--; });
+  const first = f(), late: Promise<void>[] = [], queued = f();
+  await first.then(() => { late.push(f()); });
+  await Promise.all([queued, ...late]);
+  expect([most, runs]).toEqual([1, 2]);
+});
+
+test("a read that never answers fails after its wait, so the reads after it still run", async () => {
+  const never = ((_: string, o: RequestInit) => new Promise((_r, no) => o.signal?.addEventListener("abort", () => no(o.signal!.reason)))) as unknown as typeof fetch;
+  let hung = true, good = 0;
+  const load = coalesce(async () => {
+    if (hung) { hung = false; try { await open(fold, "https://data.test/page.json", { fetch: never, wait: 20 }); } catch { return "failed"; } }
+    good++; return "read";
+  });
+  expect(await Promise.all([load(), load()])).toEqual(["failed", "read"]);
+  expect(good).toBe(1);
+});
