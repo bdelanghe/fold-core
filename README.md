@@ -40,7 +40,7 @@ and diffs it against the committed one.
 
 ## Viewer
 
-`nix build .#viewer` gives the fold viewer as a static app (`viewer/`; step 1 of ~/.lobby/ops/decisions/COGNITIVE-BROWSER-SDK-2026-10-30.md):
+`nix build .#viewer` gives the fold viewer as a static app (`viewer/`):
 `index.html`, `view.js` (routing, the document fetch, the fold), `fold-dom.js` (the DOM from an accessibility tree, from home's
 fold-ax.js), the module, its loader as browser JS (`fold-core.js`) and the one face. It holds no data. It fetches one JSON document,
 the `fold-data` meta's URL (`/fold-data/fleet/page.json`, from a data path the app is not served from), and the files its `from`s
