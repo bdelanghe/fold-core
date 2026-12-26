@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { core } from "../js/fold-core.ts";
 import { patch, toDom } from "./fold-dom.js";
 import { at, beside, dataOf, foldNodes, graft, haecceityOf, href, liveFolds, liveNodes, manifestRoot, open, pathOf, placeIn, revalidate, segmentOf, shows, since, stamp, underived, viewOf } from "./view.js";
-import { ENDPOINTS, dec, enc, notifyHere, notifyRefresh, readNeeds, sign } from "./sign.js";
+import { dec, enc, notifyHere, notifyRefresh, readNeeds } from "./sign.js";
 import { aboutOf, contextOf, embed, flagUnnamed, pinOf, reportToken } from "./clax.js";
 import { KINDS, kindItems, kindView, rotorKey, rotorStart } from "./rotor.js";
 import { coalesce, sameEtag } from "./view.js";
@@ -245,8 +245,8 @@ test("a kept copy is said as not updated since its time, and how long ago", asyn
 });
 
 // Needs you, live (src/needs.rs, goldens/needs/overlay.json): the module's needs entry is the core's overlay, and the viewer folds the
-// document it gives; the live item's two acts are forms naming the intent, and ]] [[ step between the folds beside one.
-test("needs: the overlay through the module is the golden, and the viewer folds it to Approvals' item with its two acts", async () => {
+// document it gives; the live item has one link, to its sign page, and no form, and ]] [[ step between the folds beside one.
+test("needs: the overlay through the module is the golden, and the viewer folds it to Approvals' item with its one link", async () => {
   const cases = read(goldens, "needs", "overlay.json");
   for (const c of cases) expect(JSON.stringify(needs(c.input))).toBe(JSON.stringify(c.root));
   const live = cases[0].input, body = JSON.stringify(live.root);
@@ -256,9 +256,9 @@ test("needs: the overlay through the module is the golden, and the viewer folds 
   expect(nodes.has(at.join("~"))).toBe(true);
   expect([...nodes.keys()].some((k) => k.includes("999999999999"))).toBe(false);
   const els = all(toDom(doc, viewOf(ax, nodes, href(at, "folds"), "UTC").tree) as El);
-  expect(els.filter((e) => e.tag === "form").map((e) => [e.attrs["aria-label"], e.attrs.method, e.attrs.action, e.attrs["data-intent"], e.attrs["data-call"]])).toEqual([
-    ["Sign with passkey", "get", "", "0123456789ab", "approve"],
-    ["Decline with passkey", "get", "", "0123456789ab", "decline"],
+  expect(els.filter((e) => e.tag === "form" || e.tag === "button")).toEqual([]);
+  expect(els.filter((e) => e.tag === "a" && !String(e.href).startsWith("#")).map((e) => [e.textContent, e.href, e.target])).toEqual([
+    ["Open the sign page: message to personal-assistant: Route the plan to the hubs", "/approve/0123456789ab", "_blank"],
   ]);
   // ]] and [[: path arithmetic over the parent's folds, null at either end, at the root, and onto a row that is a link
   expect(beside(nodes, ["needs", "approvals"], 1)).toEqual(["needs", "needs-ask-0"]);
@@ -270,102 +270,11 @@ test("needs: the overlay through the module is the golden, and the viewer folds 
   expect(beside(new Map([["root", { kids: [{ id: "a" }, { id: "top", href: "#/" }] }]]), ["a"], 1)).toBeNull();
 });
 
-/** chitin-approve, faked: one verdict's challenge for one intent and its assertion, recording every call in order. `verdict` is what the
- * challenge says it is for (absent: says nothing). */
-function gateway(intent: { id: string; to: string; text: string }, { challenge = [200], assertion = [200], refuse = "", verdict = undefined as string | undefined } = {}) {
-  const calls: string[] = [];
-  const fetch = async (url: string, init?: RequestInit) => {
-    const post = init?.method === "POST";
-    calls.push(`${post ? "POST" : "GET"} ${url}${post ? " " + init!.body : ""}`);
-    const status = (post ? assertion : challenge).shift() ?? 200;
-    if (status !== 200) return new Response(JSON.stringify({ ok: false, reason: `status ${status}` }), { status });
-    if (refuse) return new Response(JSON.stringify({ ok: false, reason: refuse }), { status: 409 });
-    return new Response(JSON.stringify(post ? { ok: true, message: "written m-9", outcome: "written" }
-      : { ok: true, ...(verdict ? { verdict } : {}), intent: { ...intent, as: "bobby", text_hash: "deadbeefcafe" }, ...(verdict === "decline" ? {} : { frame: { hop: intent.to, hash: "f00dfeed", iat: "x" } }),
-          publicKey: { challenge: enc(new Uint8Array([1, 2, 3]).buffer), rpId: "phobos.test", allowCredentials: [{ type: "public-key", id: enc(new Uint8Array([9]).buffer) }], timeout: 60000 } }));
-  };
-  const credentials = { get: async (o: any) => {
-    calls.push(`passkey ${new Uint8Array(o.publicKey.challenge).join(",")} ${o.publicKey.rpId} ${o.publicKey.userVerification} ${new Uint8Array(o.publicKey.allowCredentials[0].id).join(",")}`);
-    const b = (n: number) => new Uint8Array([n]).buffer;
-    return { id: "cred", rawId: b(9), type: "public-key", response: { clientDataJSON: b(1), authenticatorData: b(2), signature: b(3), userHandle: null } };
-  } };
-  return { calls, fetch: fetch as unknown as typeof globalThis.fetch, credentials, wait: async () => {} };
-}
-
-test("sign: approve signs only the challenge's own intent, said before it asks, at endpoints built from the id", async () => {
-  const id = "0123456789ab", it = { id, to: "personal-assistant", text: "Route the plan." }, shown = { to: it.to, text: it.text };
-  expect(ENDPOINTS.approve(id)).toEqual(["/approve/v1/challenge/0123456789ab", "/approve/v1/assertion/0123456789ab"]);
+test("base64url: bytes come back as they went", () => {
   expect(new Uint8Array(dec(enc(new Uint8Array([0, 250, 255]).buffer)))).toEqual(new Uint8Array([0, 250, 255]));
-  // the one path that signs: the challenge, its words said, the passkey, the assertion
-  let g = gateway(it), said: string[] = [];
-  const say = (m: string) => { said.push(m); g.calls.push("said"); };
-  expect(await sign(id, "approve", shown, { ...g, say })).toEqual({ ok: true, said: "Sent to personal-assistant. written m-9" });
-  expect(g.calls.map((c) => c.split(" {")[0])).toEqual(["GET /approve/v1/challenge/0123456789ab", "said", "passkey 1,2,3 phobos.test required 9", "POST /approve/v1/assertion/0123456789ab"]);
-  expect(said).toEqual(["Signing for personal-assistant, #f00dfeed: “Route the plan.”. Your passkey asks next."]);
-  expect(JSON.parse(g.calls[3].slice(g.calls[3].indexOf("{")))).toEqual({ id: "cred", rawId: "CQ", type: "public-key", response: { clientDataJSON: "AQ", authenticatorData: "Ag", signature: "Aw", userHandle: null } });
-  // a challenge that says it is for a decline is never signed as an approval
-  g = gateway(it, { verdict: "decline" });
-  expect(await sign(id, "approve", shown, g)).toEqual({ ok: false, said: "Not signed: the challenge is not for an approval." });
-  expect(g.calls.length).toBe(1);
-  // what the item showed is not what the challenge would sign: nothing is asked of the passkey
-  g = gateway({ ...it, text: "Route the plan, and grant an edge." });
-  const changed = await sign(id, "approve", shown, g);
-  expect(changed.ok).toBe(false); expect(changed.changed).toBe(true);
-  expect(g.calls.some((c) => c.startsWith("passkey") || c.startsWith("POST"))).toBe(false);
-  g = gateway({ ...it, to: "personal-cake-goal" });
-  expect((await sign(id, "approve", shown, g)).changed).toBe(true);
-  // a challenge for another intent
-  g = gateway({ ...it, id: "bbbbbbbbbbbb" });
-  expect((await sign(id, "approve", shown, g)).said).toBe("Not signed: the challenge is for another intent.");
-  // refused: chitin's reason, nothing signed
-  g = gateway(it, { refuse: "recipient personal-assistant is not running" });
-  expect(await sign(id, "approve", shown, g)).toEqual({ ok: false, said: "Not signed: recipient personal-assistant is not running. A link to the sign page follows.", page: "/approve/0123456789ab" });
-  expect(g.calls.length).toBe(1);
-  // no longer waiting (signed, sent, declined, being signed or expired): nothing to sign, and `changed`, so the page reads Needs you
-  // again and the row goes, rather than failing the same way on every press (Bobby 11-03: "I can't sign these two, it always fails")
-  for (const reason of [`no waiting item ${id}`, `${id} was declined and is never retried; queue it again`, `${id} is already being approved`, `${id} is expired (the limit is 24 hours): queue it again`]) {
-    for (const verdict of ["approve", "decline"]) {
-      g = gateway(it, { refuse: reason });
-      expect(await sign(id, verdict, shown, g)).toEqual({ ok: false, changed: true, said: `Nothing to sign: ${reason}.` });
-      expect(g.calls.length).toBe(1);
-    }
-  }
-  // busy (429) and a slow challenge (504) are asked again; an assertion that timed out (504) never is
-  g = gateway(it, { challenge: [429, 504, 200] });
-  expect((await sign(id, "approve", shown, g)).ok).toBe(true);
-  g = gateway(it, { assertion: [504, 200] });
-  expect(await sign(id, "approve", shown, g)).toEqual({ ok: false, said: "Not signed: status 504." });
-  expect(g.calls.filter((c) => c.startsWith("POST")).length).toBe(1);
-  // not an intent, or not a verdict: nothing is fetched
-  g = gateway(it);
-  for (const bad of ["../x", "0123456789AB", "", "0123456789abc"]) expect((await sign(bad, "approve", shown, g)).ok).toBe(false);
-  for (const v of ["ack", "toString", "__proto__", ""]) expect((await sign(id, v, shown, g)).ok).toBe(false);
-  expect(g.calls).toEqual([]);
 });
 
-// Addendum 1 (Bobby: "we should add a decline with passkey in the approval flow"): a decline is the passkey too, at its own endpoint,
-// and only a challenge that says it is a decline is signed as one, so an approval can never be passed off as a decline or back.
-test("sign: decline is a passkey verdict at its own endpoint, bound to a challenge that says it is one, and the item's h", async () => {
-  const id = "0123456789ab", it = { id, to: "personal-assistant", text: "Route the plan." }, shown = { to: it.to, text: it.text };
-  expect(ENDPOINTS.decline(id)).toEqual(["/approve/v1/decline/0123456789ab", "/approve/v1/decline/0123456789ab"]);
-  let g = gateway(it, { verdict: "decline" }), said: string[] = [];
-  expect(await sign(id, "decline", shown, { ...g, say: (m: string) => said.push(m) })).toEqual({ ok: true, said: "Declined 0123456789ab." });
-  expect(g.calls.map((c) => c.split(" {")[0])).toEqual(["GET /approve/v1/decline/0123456789ab", "passkey 1,2,3 phobos.test required 9", "POST /approve/v1/decline/0123456789ab"]);
-  // with no frame (nothing is sent), the h said is the intent's text hash
-  expect(said).toEqual(["Declining for personal-assistant, #deadbeefcafe: “Route the plan.”. Your passkey asks next."]);
-  // a challenge that does not say it is a decline (an approve's, or one that says nothing) is never signed as one
-  for (const verdict of [undefined, "approve"]) {
-    g = gateway(it, { verdict });
-    expect(await sign(id, "decline", shown, g)).toEqual({ ok: false, said: "Not declined: the challenge is not for a decline." });
-    expect(g.calls.length).toBe(1);
-  }
-  // changed since it was shown: nothing asked of the passkey
-  g = gateway({ ...it, text: "something else" }, { verdict: "decline" });
-  expect((await sign(id, "decline", shown, g)).changed).toBe(true);
-  expect(g.calls.length).toBe(1);
-});
-
-test("sign: needs.json is read as the core's needs entry takes it, never stored and never waited on long", async () => {
+test("needs: needs.json is read as the core's needs entry takes it, never stored and never waited on long", async () => {
   const calls: string[] = [];
   const fetch = (async (url: string, init?: RequestInit) => {
     calls.push(`${init?.method ?? "GET"} ${url} ${init?.cache} ${init?.signal ? "signal" : ""}`);
@@ -936,7 +845,7 @@ function pageReads(reads: ((stored: (at: string | null, missed: number) => void)
   return new Function("document", "open", "when", "written", `
     const data = { url: "u", path: "/page.json" }, needsUrl = null, folds = null, refs = null, zone = "UTC", fold = null;
     const since = (at) => "Not updated since " + at, stamp = (n) => n, graft = (r) => r;
-    let nodes = new Map(), said = "", drawn = "", failed = false, asks = [], kept = null, live = null, placed = [];
+    let nodes = new Map(), said = "", drawn = "", failed = false, kept = null, live = null, placed = [];
     ${code}
     return { read: readAll, when, draw: () => { drawn = said; checkedLine(); }, line: () => document.getElementById("failed").textContent,
       written, kept: () => kept, checked: () => checkedAt, age: (t) => { checkedAt = t; } };`)(document, async (_f: unknown, _u: string, o: any) => { const n = await reads.shift()!(o.stored); o.stored(n.kept ?? null, n.missed ?? 0); return n; }, when, written);
@@ -1035,7 +944,7 @@ test("page: the render marks what it drew", () => {
 /** As much of a browser's DOM as index.html's render uses. An element taken out of the page, or moved in it, loses focus, as in a
  * browser; every element put in, taken out or moved is counted (`moves`). */
 function page() {
-  const at = { focus: null as any, moves: 0, submits: [] as any[], signed: [] as any[], on: {} as Record<string, (e: any) => any> };
+  const at = { focus: null as any, moves: 0, submits: [] as any[], on: {} as Record<string, (e: any) => any> };
   class T { parent: any = null; constructor(public data: string) {} get textContent() { return this.data; } cloneNode() { return new T(this.data); } get outerHTML() { return this.data; } }
   class E {
     parent: any = null; childNodes: any[] = []; attrs = new Map<string, string>(); clicks: ((e: any) => void)[] = []; tagName: string;
@@ -1074,22 +983,21 @@ function page() {
   for (const [p, a] of [["id", "id"], ["className", "class"], ["tabIndex", "tabindex"], ["href", "href"], ["type", "type"], ["target", "target"], ["rel", "rel"]])
     Object.defineProperty(E.prototype, p, { get(this: E) { return this.attrs.get(a) ?? ""; }, set(this: E, v) { this.attrs.set(a, String(v)); } });
   const body: any = new E("body"), main: any = new E("main");
-  body.append(main, ...["stale", "unread", "not-read", "failed", "notice", "sign-page"].map((id) => { const p: any = new E("p"); p.id = id; return p; }));
+  body.append(main, ...["stale", "unread", "not-read", "failed", "notice"].map((id) => { const p: any = new E("p"); p.id = id; return p; }));
   const find = (e: any, id: string): any => e.children.map((c: any) => (c.id === id ? c : find(c, id))).find(Boolean) ?? null;
   const document = { body, title: "", createElement: (t: string) => new E(t), getElementById: (id: string) => find(body, id), querySelector: (s: string) => body.querySelector(s), querySelectorAll: (s: string) => body.querySelectorAll(s),
     get activeElement() { return at.focus ?? body; }, addEventListener: (k: string, f: any) => { at.on[k] = f; } };
   // index.html's own render, over the core's tree and fold-dom.js
   const code = [cut("let checkedAt = null;", "\n}\n"), cut("function pushOnly(main)", "\n}\n"), cut("function stale()", "\n}\n"), cut("let said_ = null;", "\n}\n"), cut("const rows = ()", "\n"), cut("function markActs(main)", "\n}\n"), cut("const actsOf = ", "\n"), cut("function render(focus)", "\n}\n"), cut("function move(i", "\n}\n"),
-    cut('addEventListener("keydown"', "\n});\n"), cut('document.addEventListener("submit"', "\n});\n")].join("\n");
-  const view = new Function("document", "location", "ax", "toDom", "patch", "viewOf", "docId", "pathOf", "since", "addEventListener", "sign", `
-    const data = {}, zone = "UTC", needsUrl = null, live = null, failed = false, clax = null, href = () => "", rotorKey = () => null, here = () => ({}), modeOf = () => "folds", intentOk = () => true, ENDPOINTS = { approve: 1, decline: 1 }, load = async () => {};
-    let reread = false, asks = [], keyAt = {}, nodes, said = "", drawn = "", drawing = null, node = null, cur = 0, cameFrom = null, kept = null, claxAt = null, pushOn = null, rot = { kind: "" };
+    cut('addEventListener("keydown"', "\n});\n")].join("\n");
+  const view = new Function("document", "location", "ax", "toDom", "patch", "viewOf", "docId", "pathOf", "since", "addEventListener", `
+    const data = {}, zone = "UTC", needsUrl = null, live = null, failed = false, clax = null, href = () => "", rotorKey = () => null, here = () => ({}), modeOf = () => "folds";
+    let reread = false, keyAt = {}, nodes, said = "", drawn = "", drawing = null, node = null, cur = 0, cameFrom = null, kept = null, claxAt = null, pushOn = null, rot = { kind: "" };
     ${code}
-    const read = (n, w = []) => { nodes = n; asks = w; said = JSON.stringify([...n, w]); checkedAt = Date.now(); };
-    return { read, draw: (n, focus = false, w = []) => { read(n, w); render(focus); }, move, rows, cur: () => cur };`);
+    return { draw: (n, focus = false) => { nodes = n; said = JSON.stringify([...n]); checkedAt = Date.now(); render(focus); }, move, rows, cur: () => cur };`);
   const location = { hash: "#/" };
   return { document, location, at, E, view: view(document, location, ax, toDom, patch, viewOf, (p: string[]) => (p.length ? p.join("~") : "root"), pathOf, since,
-    (k: string, f: any) => { at.on[k] = f; }, async (...a: any[]) => { at.signed.push(a.slice(0, 3)); return { ok: false, said: "Not signed." }; }) };
+    (k: string, f: any) => { at.on[k] = f; }) };
 }
 const folded = async (root: unknown, updated = "2026-12-23T12:00:00Z") => { const o = origin("redraw", { root }); return open(fold, o.url, { fetch: o.fetch, opts: () => ({ source: "fleet-map", updated, localTimeZone: "UTC" }) }); };
 const row = (id: string, summary = `About ${id}`) => ({ id, title: `Row ${id}`, summary });
@@ -1168,14 +1076,14 @@ test("redraw: when what had focus has gone, the heading has it; another fold is 
 
 test("redraw: a focused button never becomes another act's", () => {
   const { E } = page();
-  const act = (id: string) => { const li: any = new E("li"), f: any = new E("form"), b: any = new E("button"); li.className = "prop act"; f.setAttribute("data-intent", id); b.textContent = "Approve"; f.append(b); li.append(f); return li; };
+  const act = (id: string) => { const li: any = new E("li"), f: any = new E("form"), b: any = new E("button"); li.className = "prop act"; f.setAttribute("action", id); b.textContent = "Done"; f.append(b); li.append(f); return li; };
   const list = (...ids: string[]) => { const ol: any = new E("ol"); ol.append(...ids.map(act)); return ol; };
   const live = list("one", "two"), [one, two] = live.children;
   patch(live, list("one", "two"), list("two", "three"));
   expect(live.children[0]).toBe(two);
   expect(live.children.length).toBe(2);
   expect(live.children.includes(one)).toBe(false);
-  expect(one.querySelector("form").dataset.intent).toBe("one");
+  expect(one.querySelector("form").getAttribute("action")).toBe("one");
 });
 
 test("redraw: a new time for the data is shown, checked, in the row it was in", async () => {
@@ -1210,26 +1118,24 @@ test("redraw: of two rows with one link, the reader's stays when the other goes,
   }
 });
 
-/** Needs you's own fold (goldens/needs/overlay.json) with `text` as what its first intent signs. */
+/** Needs you's own folds (goldens/needs/overlay.json) with `text` as its first item's words. */
 async function approval(text: string) {
   const { input } = read(goldens, "needs", "overlay.json")[0], [first, ...rest] = input.needs.waiting, waiting = [{ ...first, text }, ...rest];
-  const nodes = await open(fold, "https://data.test/page.json", { fetch: (async () => new Response(JSON.stringify(input.root))) as unknown as typeof fetch, opts: () => ({ localTimeZone: "UTC" }),
+  return open(fold, "https://data.test/page.json", { fetch: (async () => new Response(JSON.stringify(input.root))) as unknown as typeof fetch, opts: () => ({ localTimeZone: "UTC" }),
     root: (root: unknown) => needs({ root, needs: { ...input.needs, waiting }, now: input.now }) });
-  return [nodes, waiting] as const;
 }
 
 test("redraw: an item with acts whose words changed is a new row: the heading has focus, the change is said, each time, and Enter asks again", async () => {
   const p = page(), status = () => p.document.getElementById("notice").textContent, button = () => p.document.querySelector("form button");
-  p.location.hash = "#/needs/approvals/needs-sign-0123456789ab";
-  const [one, asks] = await approval("Route the plan.");
-  p.view.draw(one, true, asks);
+  const message = (text: string, ...more: unknown[]) => folded({ title: "Messages", items: [{ id: "m1", title: "From a seat", text, act: { cap: "chitin", call: "ack", label: "Done", args: { msgId: "m1", state: "done" } } }, ...more] });
+  p.location.hash = "#/m1";
+  p.view.draw(await message("Route the plan."), true);
   const first = button();
   first.focus();
-  // the same words again, whoever else is waiting: the button is the reader's still
-  p.view.draw((await approval("Route the plan."))[0], false, asks.slice(0, 1));
+  // the same words again, whatever else is listed: the button is the reader's still
+  p.view.draw(await message("Route the plan.", row("b")));
   expect([p.document.activeElement === first, status()]).toEqual([true, "No notices"]);
-  const [two, other] = await approval("Route the other plan.");
-  p.view.draw(two, false, other);
+  p.view.draw(await message("Route the other plan."));
   expect([first.isConnected, button() === first]).toEqual([false, false]);
   expect(p.document.activeElement).toBe(p.document.querySelector("main h1"));
   expect(status()).toMatch(/^This item changed at .+\. Read it again before you answer\.$/);
@@ -1239,56 +1145,45 @@ test("redraw: an item with acts whose words changed is a new row: the heading ha
   expect([p.at.submits.length, status()]).toEqual([0, "Nothing was done: this item has changed. Read it, then press Enter again."]);
   enter();
   expect(p.at.submits.length).toBe(1);
-  // words its fold shows the same way, or a reader not on the button, make no difference
-  p.view.draw(two, false, [{ ...other[0], to: "another-seat" }]);
-  expect(status()).toMatch(/^This item changed at /);
 });
 
-test("an item its fold can't show whole says so and links to its sign page, with nothing to sign or decline and nothing for Enter to run", async () => {
-  for (const text of [`Read this.\nblob: sha256:${"1".repeat(64)}`, "Route\u{200b} the plan."]) {
-    const p = page(), [nodes, asks] = await approval(text);
+test("an item that waits for a signature has its words and one link, to its sign page, and nothing for Enter to run", async () => {
+  // plain words, a long text named, a character drawn as nothing: every item is the same
+  for (const [text, opening] of [["Route the plan.", "Route the plan"], [`Read this.\nblob: sha256:${"1".repeat(64)}`, "Read this. blob…"], ["Route\u{200b} the plan.", "Route the plan"]]) {
+    const p = page(), nodes = await approval(text);
     p.location.hash = "#/needs/approvals/needs-sign-0123456789ab";
-    p.view.draw(nodes, true, asks);
+    p.view.draw(nodes, true);
     const main = p.document.querySelector("main");
-    expect(main.textContent).toContain("Read it on the sign page, then approve or decline it there. This page can't show all of it exactly.");
+    expect(main.textContent).toContain("Read it on the sign page, then approve or decline it there.");
     expect(main.querySelectorAll("form")).toEqual([]);
-    expect(main.querySelectorAll("a").filter((a: any) => a.getAttribute("href") === "/approve/0123456789ab").map((a: any) => a.textContent)).toEqual(["Open the sign page"]);
+    expect(main.querySelectorAll("a").filter((a: any) => a.getAttribute("href").startsWith("/")).map((a: any) => [a.textContent, a.getAttribute("href")])).toEqual([[`Open the sign page: message to personal-assistant: ${opening}`, "/approve/0123456789ab"]]);
     p.at.on.keydown({ key: "Enter", target: p.document.activeElement, preventDefault: () => {} });
     expect(p.at.submits).toEqual([]);
   }
 });
 
-test("submit: what is signed is held to the words on the page, not to a newer read's that is not drawn", async () => {
-  const p = page(), [one, asks] = await approval("Route the plan."), [two, other] = await approval("Route the other plan.");
-  p.location.hash = "#/needs/approvals/needs-sign-0123456789ab";
-  p.view.draw(one, true, asks);
-  p.view.read(two, other);
-  await p.at.on.submit({ target: p.document.querySelector("form"), preventDefault: () => {} });
-  expect(p.at.signed).toEqual([["0123456789ab", "approve", { to: "personal-assistant", text: "Route the plan." }]]);
-});
-
 test("redraw: a row that carries its acts is known by them, not by its number; other words make it a new row, its link focused", async () => {
-  const p = page(), w = (id: string, text: string) => ({ id, to: "a-seat", text });
-  // the core's list, each row given its intent's form as a row may carry it
-  const draw = async (rows: { id: string; text: string }[]) => {
-    const real = p.E.prototype.querySelectorAll, nodes = await folded({ title: "Approvals", items: rows.map((r) => row(r.id)) });
+  const p = page();
+  // the core's list, each row given a form as a row may carry it
+  const draw = async (rows: { id: string; title: string }[]) => {
+    const real = p.E.prototype.querySelectorAll, nodes = await folded({ title: "Messages", items: rows.map((r) => ({ ...row(r.id), title: r.title })) });
     let done = false;
     p.E.prototype.querySelectorAll = function (s: string) { // as render first looks at the new drawing
       if (!done && this.tagName === "MAIN" && !this.isConnected && s === "form[data-push]") { done = true;
-        for (const [i, li] of real.call(this, "li.obj").entries()) { const f: any = new p.E("form"), b: any = new p.E("button"); f.setAttribute("data-intent", rows[i].id); f.setAttribute("data-call", "approve"); b.textContent = "Sign"; f.append(b); li.append(f); } }
+        for (const [i, li] of real.call(this, "li.obj").entries()) { const f: any = new p.E("form"), b: any = new p.E("button"); f.setAttribute("action", `act/${rows[i].id}/ack`); b.textContent = "Done"; f.append(b); li.append(f); } }
       return real.call(this, s);
     };
-    try { p.view.draw(nodes, false, rows.map((r) => w(r.id, r.text))); } finally { p.E.prototype.querySelectorAll = real; }
+    try { p.view.draw(nodes); } finally { p.E.prototype.querySelectorAll = real; }
     expect(done).toBe(true);
   };
-  await draw([{ id: "a", text: "A" }, { id: "b", text: "B" }]);
+  await draw([{ id: "a", title: "A" }, { id: "b", title: "B" }]);
   const b = p.view.rows()[1].querySelector("button");
   b.focus();
-  await draw([{ id: "new", text: "N" }, { id: "a", text: "A" }, { id: "b", text: "B" }]);
+  await draw([{ id: "new", title: "N" }, { id: "a", title: "A" }, { id: "b", title: "B" }]);
   expect(p.view.rows()[2].querySelector("button")).toBe(b);
   expect(p.document.activeElement).toBe(b);
-  await draw([{ id: "new", text: "N" }, { id: "a", text: "A" }, { id: "b", text: "Other" }]);
+  await draw([{ id: "new", title: "N" }, { id: "a", title: "A" }, { id: "b", title: "Other" }]);
   expect(b.isConnected).toBe(false);
   expect(p.document.activeElement).toBe(p.view.rows()[2].querySelector("a"));
-  expect(p.document.getElementById("notice").textContent).toMatch(/^Row b changed at /);
+  expect(p.document.getElementById("notice").textContent).toMatch(/^Other changed at /);
 });

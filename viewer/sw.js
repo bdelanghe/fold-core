@@ -8,8 +8,8 @@
 //   (when it was kept), which is how the viewer knows it is showing the past. Nothing is kept that was not a 200.
 // - Nothing but GET on this origin is touched: no write goes through here (brief item 27). Nor is live state: a request the page
 //   makes with `cache: "no-store"` (Needs you's needs.json, sign.js; each live fold's node and their index, view.js revalidate, so
-//   its 304 reaches the page as one) or anything under /approve/ (chitin-approve's challenge, which a
-//   kept copy must never answer) goes to the network alone, as if this worker were not here.
+//   its 304 reaches the page as one) or anything under /approve/ (chitin-approve's own pages and API, which a
+//   kept copy must never answer for) goes to the network alone, as if this worker were not here.
 const SHELL = "fold-shell-@VERSION@", DATA = "fold-data", WAIT = 3000;
 const FILES = ["./", "view.js", "fold-dom.js", "sign.js", "clax.js", "theme.tokens.json", "fold-core.js", "fold_core.wasm", "fold.css", "fonts/atkinson-hyperlegible-next.woff2", "manifest.webmanifest",
   "favicon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
@@ -55,7 +55,7 @@ async function shellFile(req, key) {
 // Needs you's notifications (BRIEF addendum 2): chitin's notify-sink pushes {text, path} (its webpush.ts; {title, url, tag} is read
 // too), the item's one line and its fold's page path (/fold/needs/approvals/<item>/). Shown with that line and nothing else, tagged
 // by the item, and with no sound or vibration of its own: the system's settings decide. A tap opens the item in the viewer
-// (#/needs/approvals/<item>), where Approve and Decline are, in a window already open on this app if there is one.
+// (#/needs/approvals/<item>), where the link to its sign page is, in a window already open on this app if there is one.
 const NEEDS = "#/needs";
 /** A pushed fold path as the viewer's location: only a path under this app's own, each step plain; anything else is Needs you. */
 function itemUrl(p) {

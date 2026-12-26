@@ -11,8 +11,7 @@
 //! - `# <heading>`;
 //! - one line per row, its spoken words joined by ` · `, and `  → <path>` when the row goes in to a fold (that fold's path,
 //!   what `basis read` takes and the page's row anchor), or `  ↗ <href>` when its link is one the data carries;
-//! - `act: <name> [<act id>] · …` for a row of acts (page.rs `acts`, the id `fold serve` takes an act's post at); an act on an
-//!   intent (needs.rs: its two passkey verdicts) as `[<call> <intent id>]`.
+//! - `act: <name> [<act id>] · …` for a row of acts (page.rs `acts`, the id `fold serve` takes an act's post at).
 
 use std::collections::HashMap;
 
@@ -123,13 +122,7 @@ fn links_in(ax: &Value, links: &mut Vec<(bool, String)>, acts: &mut Vec<(String,
         }
         Some("form") => {
             let a = s("action");
-            // an act on an intent (needs.rs) is named by its call and the intent: `approve <id>`, `decline <id>`
-            let id = if ax.get("intent").is_some() {
-                format!("{} {}", s("call"), s("intent"))
-            } else {
-                a.strip_prefix("act/").unwrap_or(&a).to_string()
-            };
-            acts.push((s("name"), id));
+            acts.push((s("name"), a.strip_prefix("act/").unwrap_or(&a).to_string()));
             return;
         }
         _ => {}

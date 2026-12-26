@@ -106,62 +106,30 @@
               "items": [
                 {
                   "id": "needs/sign-0123456789ab",
-                  "name": "To personal-assistant",
+                  "name": "To personal-assistant: Route the plan to the hubs",
                   "nameKind": "agent",
                   "text": "Route the plan to the hubs.",
                   "quoted": true,
                   "why": "Waits for your signature. Queued by claude-break-glass; intent 0123456789ab, text hash deadbeefcafe.",
-                  "action": "Approve or decline it with your passkey.",
+                  "action": "Read it on the sign page, then approve or decline it there.",
                   "at": "2026-10-30T11:57:55.000Z",
-                  "act": {
-                    "cap": "webauthn",
-                    "call": "approve",
-                    "label": "Sign with passkey",
-                    "args": {
-                      "challenge": "/approve/v1/challenge/0123456789ab",
-                      "assertion": "/approve/v1/assertion/0123456789ab"
-                    }
-                  },
-                  "acts": [
-                    {
-                      "cap": "webauthn",
-                      "call": "decline",
-                      "label": "Decline with passkey",
-                      "args": {
-                        "challenge": "/approve/v1/decline/0123456789ab",
-                        "assertion": "/approve/v1/decline/0123456789ab"
-                      }
-                    }
-                  ]
+                  "link": {
+                    "href": "/approve/0123456789ab",
+                    "label": "Open the sign page: message to personal-assistant: Route the plan to the hubs"
+                  }
                 },
                 {
                   "id": "needs/sign-0a0a0a0a0a0a",
-                  "name": "To personal-cake-goal",
+                  "name": "To personal-cake-goal: Land <b>it</b> \"now\"",
                   "nameKind": "agent",
                   "text": "Land <b>it</b> \"now\".",
                   "quoted": true,
                   "why": "Waits for your signature. Queued by an unknown seat; intent 0a0a0a0a0a0a.",
-                  "action": "Approve or decline it with your passkey.",
-                  "act": {
-                    "cap": "webauthn",
-                    "call": "approve",
-                    "label": "Sign with passkey",
-                    "args": {
-                      "challenge": "/approve/v1/challenge/0a0a0a0a0a0a",
-                      "assertion": "/approve/v1/assertion/0a0a0a0a0a0a"
-                    }
-                  },
-                  "acts": [
-                    {
-                      "cap": "webauthn",
-                      "call": "decline",
-                      "label": "Decline with passkey",
-                      "args": {
-                        "challenge": "/approve/v1/decline/0a0a0a0a0a0a",
-                        "assertion": "/approve/v1/decline/0a0a0a0a0a0a"
-                      }
-                    }
-                  ]
+                  "action": "Read it on the sign page, then approve or decline it there.",
+                  "link": {
+                    "href": "/approve/0a0a0a0a0a0a",
+                    "label": "Open the sign page: message to personal-cake-goal: Land <b>it</b> \"now\""
+                  }
                 }
               ]
             },
@@ -195,7 +163,7 @@
     }
   },
   {
-    "what": "the read failed: Approvals says why and offers nothing to sign",
+    "what": "the read failed: Approvals says so and links nothing",
     "input": {
       "root": {
         "title": "Everything",
@@ -275,7 +243,7 @@
             {
               "title": "Approvals",
               "items": [],
-              "empty": "Nothing can be signed from here right now."
+              "empty": "What waits for you can't be listed right now."
             },
             {
               "title": "",
@@ -386,7 +354,7 @@
             {
               "title": "Approvals",
               "items": [],
-              "empty": "Nothing can be signed from here right now."
+              "empty": "What waits for you can't be listed right now."
             },
             {
               "title": "",
@@ -769,62 +737,30 @@
               "items": [
                 {
                   "id": "needs/sign-0123456789ab",
-                  "name": "To personal-assistant",
+                  "name": "To personal-assistant: Route the plan to the hubs",
                   "nameKind": "agent",
                   "text": "Route the plan to the hubs.",
                   "quoted": true,
                   "why": "Waits for your signature. Queued by claude-break-glass; intent 0123456789ab, text hash deadbeefcafe.",
-                  "action": "Approve or decline it with your passkey.",
+                  "action": "Read it on the sign page, then approve or decline it there.",
                   "at": "2026-10-30T11:57:55.000Z",
-                  "act": {
-                    "cap": "webauthn",
-                    "call": "approve",
-                    "label": "Sign with passkey",
-                    "args": {
-                      "challenge": "/approve/v1/challenge/0123456789ab",
-                      "assertion": "/approve/v1/assertion/0123456789ab"
-                    }
-                  },
-                  "acts": [
-                    {
-                      "cap": "webauthn",
-                      "call": "decline",
-                      "label": "Decline with passkey",
-                      "args": {
-                        "challenge": "/approve/v1/decline/0123456789ab",
-                        "assertion": "/approve/v1/decline/0123456789ab"
-                      }
-                    }
-                  ]
+                  "link": {
+                    "href": "/approve/0123456789ab",
+                    "label": "Open the sign page: message to personal-assistant: Route the plan to the hubs"
+                  }
                 },
                 {
                   "id": "needs/sign-0a0a0a0a0a0a",
-                  "name": "To personal-cake-goal",
+                  "name": "To personal-cake-goal: Land <b>it</b> \"now\"",
                   "nameKind": "agent",
                   "text": "Land <b>it</b> \"now\".",
                   "quoted": true,
                   "why": "Waits for your signature. Queued by an unknown seat; intent 0a0a0a0a0a0a.",
-                  "action": "Approve or decline it with your passkey.",
-                  "act": {
-                    "cap": "webauthn",
-                    "call": "approve",
-                    "label": "Sign with passkey",
-                    "args": {
-                      "challenge": "/approve/v1/challenge/0a0a0a0a0a0a",
-                      "assertion": "/approve/v1/assertion/0a0a0a0a0a0a"
-                    }
-                  },
-                  "acts": [
-                    {
-                      "cap": "webauthn",
-                      "call": "decline",
-                      "label": "Decline with passkey",
-                      "args": {
-                        "challenge": "/approve/v1/decline/0a0a0a0a0a0a",
-                        "assertion": "/approve/v1/decline/0a0a0a0a0a0a"
-                      }
-                    }
-                  ]
+                  "action": "Read it on the sign page, then approve or decline it there.",
+                  "link": {
+                    "href": "/approve/0a0a0a0a0a0a",
+                    "label": "Open the sign page: message to personal-cake-goal: Land <b>it</b> \"now\""
+                  }
                 }
               ]
             },
@@ -1096,7 +1032,7 @@
             {
               "title": "Approvals",
               "items": [],
-              "empty": "Nothing can be signed from here right now."
+              "empty": "What waits for you can't be listed right now."
             },
             {
               "title": "",

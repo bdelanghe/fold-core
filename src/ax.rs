@@ -160,10 +160,8 @@ pub const TOKEN_FIELD: &str = "token";
 
 /// A fold's act as an HTML form (BRIEF-basis-forms-push-signing-2026-10-31 §1): it posts its token (empty until served), cap,
 /// call and args as hidden fields to `act/<act id>` under the viewer's mount, with a native submit button. No script. The
-/// passkey (`webauthn`, or `approve`) is the exception: WebAuthn runs only in a document. A passkey act on an intent (src/needs.rs
-/// `intent_of`: Approve or Decline, BRIEF-stint-2026-11-02-approve-into-fold and its addendum 1) carries the intent's id and its
-/// verdict for the viewer's script (viewer/sign.js), which runs the ceremony in the page. With no script, where the fold links its
-/// sign page, the form GETs that page (its `#i-<intent>` kept, as a GET form keeps the action's fragment).
+/// passkey (`webauthn`, or `approve`) is the exception: it runs only on its sign page, so where the fold links that page the form GETs
+/// it (its `#i-<intent>` kept, as a GET form keeps the action's fragment). What src/needs.rs lists has that link and no act.
 ///
 /// Notifications on this device (`push`/`subscribe`, `push`/`unsubscribe`: src/needs.rs `PUSH_ACTS`, BRIEF addendum 2) are the
 /// script's too, as only a page can ask for a push subscription: they carry their call as `push`, and with no script do nothing.
@@ -172,8 +170,7 @@ pub const TOKEN_FIELD: &str = "token";
 fn act_form(node: &Value, act: &Value, path: &[String], key: &str, one: bool) -> Value {
     let label = get(act, "label").cloned();
     let cap = js::string(get(act, "cap"));
-    let intent = crate::needs::intent_of(act);
-    let passkey = matches!(cap.trim(), "webauthn" | "approve") && (truthy(get(node, "href")) || intent.is_some());
+    let passkey = matches!(cap.trim(), "webauthn" | "approve") && truthy(get(node, "href"));
     let push = (cap.trim() == "push")
         .then(|| js::string(get(act, "call")))
         .filter(|c| crate::needs::PUSH_ACTS.iter().any(|(p, _)| p == c));
@@ -204,8 +201,6 @@ fn act_form(node: &Value, act: &Value, path: &[String], key: &str, one: bool) ->
         ("cls", Some("act".into())),
         ("method", Some(method.into())),
         ("action", Some(action)),
-        ("intent", intent.as_ref().map(|(id, _)| id.clone().into())),
-        ("call", intent.as_ref().map(|(_, call)| (*call).into())),
         ("push", push.map(Into::into)),
         ("fields", (!fields.is_empty()).then(|| fields.into())),
         ("children", Some(kids.into())),

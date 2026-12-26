@@ -51,10 +51,10 @@ It reads the document again each minute. Served as is: at `/fold/` on phobos by 
 location the viewer links to shows the golden tree; every fold derives its DOM with no refusal (the AX gate); the walk over what it
 shows is the golden walk (the load gate). `checks.viewer-browser` (Linux) serves the package at `/fold/` and the `sample` page as its
 data, and loads it in headless Chromium at 390×844 and 1024×1366: each location must show the fold the core folds there. It also
-fakes `needs.json` and chitin-approve's API, stubs the passkey, and runs the Needs-you flow described next: Enter approves one item,
-`]]` steps, and Decline with passkey declines the other.
+fakes `needs.json` and runs the Needs-you flow described next: an item has one link and no button, Enter does nothing, an item that no
+longer waits leaves when the page has focus again, and `]]` steps.
 
-### Needs you, live, and the sign act
+### Needs you, live, and the sign page
 
 Needs you is read live, not from the page the producer wrote minutes ago (BRIEF-stint-2026-11-02-approve-into-fold;
 RECOMMEND-consultant-2026-11-01-reversible-no-approval-and-sign-in-basis S3 and S5). Before folding the fleet's document, the
@@ -63,53 +63,41 @@ viewer reads `needs.json` beside it (fold serve's route, below). The core's `nee
 - puts what waits now first, in a titled group, Approvals. That group is a fold of its own, so it has its own heading.
 
 The other items stay where the producer put them: no group is invented from an id. When the read fails (the host asleep, another
-login, no `--needs-as`), Approvals offers nothing to sign, and the notices zone (below) says why. The viewer reads `needs.json` again in four cases: on open,
-on going into Needs you, with each minute's refresh, and after every act on an intent.
+login, no `--needs-as`), Approvals lists nothing, and the notices zone (below) says why. The viewer reads `needs.json` again in four cases: on open,
+on going into Needs you, with each minute's refresh, and on coming back to the page.
 
-Each live item is sign.ts's (`needs/sign-<id>`) and has two acts, both the passkey, each a verdict on the item (the brief's
-addendum 1). Both are forms carrying `data-intent` and `data-call`, and `viewer/sign.js` `sign` takes them in the page:
-- **Sign with passkey** is the item's first act, so Enter on the item runs it, as the rotor's first action does. It uses
-  chitin-approve's `GET /approve/v1/challenge/<id>` and `POST /approve/v1/assertion/<id>`, unchanged.
-- **Decline with passkey** is the item's second act, its own button. It uses `GET` and `POST /approve/v1/decline/<id>`, the
-  path addendum 1 names for chitin-approve's decline. It is signed only when the challenge says `verdict: "decline"`, and an
-  approval is never signed when the challenge says otherwise. chitin binds each assertion to its verdict and the item's h, so
-  neither can be replayed as the other.
-
-An item the fold can't show exactly has neither act. It says so in one sentence and links to its own page on chitin-approve,
-`/approve/<id>`, where all of it is read and either verdict given. That is an item with a line that names a long text (`blob:`), or
-with a character a fold drops or that is drawn as nothing (`src/needs.rs` `shown_whole` and `sign.js` `shownWhole` are one rule, on
-the cases in `goldens/needs/whole.json`). A challenge that is refused is said once, with the same link after the notice.
-
-Either way, the script first says the challenge's own recipient, text and h (the frame hash, else the intent's text hash). If those
-are not what the item showed, it stops before the passkey; otherwise it runs `navigator.credentials.get` and posts the assertion.
-It retries 429, and a 504 on the challenge, but never an assertion. The endpoints are built from the intent's 12-hex id
-(`src/needs.rs` `endpoints` and `sign.js` `ENDPOINTS` are one table), never read from a document, and nothing signed comes from the
-page's data. fold serve takes no verdict at all.
+Each live item is sign.ts's (`needs/sign-<id>`). It has its words and one link, to its own page on chitin-approve, `/approve/<id>`,
+where all of it is read and approved or declined with the passkey. The link's name is "Open the sign page: message to <recipient>:
+<first words>", and the item's title is "To <recipient>: <first words>", so two messages to one recipient are told apart; the
+same words again are numbered, "(2)". The first words are at most 40 characters of the message, with no long id in them. The link
+opens in a new tab. The path is built from the intent's 12-hex id (`src/needs.rs`
+`sign_page`), never read from a document. The item has no act, so Enter on it does nothing. Nothing is signed in Basis, and fold serve
+takes no verdict at all.
 
 **Notifications** (addendum 2). When fold serve sends them (`--notify-as`, so `needs.json` says `push: true`), Needs you itself
 has two more acts: **Notify me on this device** and **Stop notifying this device**. The script (`sign.js` `notifyHere`) asks the
 browser's permission, subscribes with fold serve's VAPID public key (`push/key`), and hands the subscription to `push/subscribe`.
 On an iPhone a page gets pushes only once Basis is on the Home Screen, and the act says so. A push shows the item's one line
 (`To <recipient>`, never its text), tagged by the item, with no sound or vibration of its own. A tap opens the item's fold in the
-viewer, where Approve and Decline are (`sw.js`).
+viewer, where the link to its sign page is (`sw.js`).
 
 **The notices zone** (the brief's semantic-zones addendum, Bobby: "we have a spot for notifactiuons even if there are none ... we
 avoid moving content bewteen semantic zones"). Above the fold is one `aside` landmark, "Notices", which is always there and always
 the same height. When it says nothing it says "No notices"; a long notice scrolls inside it. Every notice the viewer makes is said
 there and nowhere else:
 - the kept copy's "Not updated since…", which the heading is described by;
-- what a passkey ceremony is doing and what it did;
+- an item that no longer waits;
 - notification results.
 
-`#notice` is its polite live region. So a notice never moves the fold. The browser check measures the zone and the fold before,
-during and after each ceremony, and fresh against stale, and requires them unmoved.
+`#notice` is its polite live region. So a notice never moves the fold. The browser check measures the zone and the fold before and
+after an item leaves, and fresh against stale, and requires them unmoved.
 
-An item that has gone takes you back to its group, or to Needs you if it was the last. There a status line (`#said`) says what was
-done. Keys: j/k move, Enter goes in (or, on an item, runs its act), h goes back, and `]]`/`[[` step to the next or previous fold
+An item that has gone (approved or declined on its sign page, or expired) takes you back to its group, or to Needs you if it was the
+last, and the notices zone says it is no longer waiting. Keys: j/k move, Enter goes in (or, on an item, runs its act), h goes back, and `]]`/`[[` step to the next or previous fold
 beside the one you are in. From a group that is the next group; from an item, the next item. This is vim's section motion, and it is
 path arithmetic (`view.js` `beside`), with no cursor kept. The rotor is the page's own structure: the fold's `main` landmark,
-each group's heading and each item's named forms. The worker (`sw.js`) leaves `no-store` requests and `/approve/` to the
-network: a kept challenge or a kept list must never answer.
+each group's heading and each item's named link. The worker (`sw.js`) leaves `no-store` requests and `/approve/` to the
+network: a kept sign page or a kept list must never answer.
 
 ## Pages at real paths
 
@@ -124,7 +112,7 @@ presents as slides also has `…/@slides/`.
   `fold sink` deployed, every followed link would POST into a 405; it comes back only when a sink is deployed for a real write.
 - **Acts:** a fold's act is a `<form>` named by the fold, posting its cap, call and args as hidden fields to `<base>act/<path>/<act key>`
   with a native submit button, and no script (BRIEF-basis-forms-push-signing-2026-10-31 §1). The passkey (`webauthn`, `approve`)
-  GETs the fold's sign page instead, where it has one; with JS on, the viewer runs it in the page (Needs you, live, above).
+  GETs the fold's sign page instead, where it has one, with JS on or off.
 - **A way back:** a missing fold, one whose data failed to load (`failed`), and a root with nothing in it each show the path (to the
   root at least), one line saying what was asked for and why there is nothing, and, off the root, a link back to it (§5).
 - **Ids:** the h1 and each child row have the HTML id of their path under the document; a row is an RDFa `schema:WebPageElement` (`resource="#<id>"`) whose `schema:about` (an empty span's `resource`) is the IRI of the thing it shows (id.rs, brief item 20). The id is the element's; the IRI is the data's; the row is never the data.
@@ -150,8 +138,8 @@ The same test writes the fold.css block and `native/Colors.xcassets` (any, dark 
 ## fold serve and fold sink
 
 Two processes (src/bin/fold.rs), each on 127.0.0.1 for `tailscale serve` to put at a mount, neither run as root (brief item 27: one
-binary holding every read and write was the riskiest call). Neither holds or signs an approval. The viewer runs the passkey in the
-page against chitin-approve's `/approve/v1/*` (above), and fold serve only lists what waits.
+binary holding every read and write was the riskiest call). Neither holds or signs an approval, and nor does the viewer: it
+links to chitin-approve's sign page (above), and fold serve only lists what waits.
 
 `fold serve --root <dir> --mount /fold --port <n> [--no-store <prefix>]...` (src/serve.rs) is read-only: GET and HEAD of one
 directory's files, and nothing else. It writes nothing, takes no body (413), and answers every other method 405. The one body it
@@ -165,7 +153,7 @@ with `call` ack, defer or decline runs (`chitin ack <msg> acting|deferred|declin
 id>`), and so does `chitin`/`say` (Bobby 38e765d3, which widens S2 42184457): its act carries an `input`, and the form's one typed line
 must be printable ASCII within that input's `maxlength`. Free text on an ack, defer or decline is 422, and so is a bad line. It is
 sent once per token, always as seat `fold-act` (`chitin say --as fold-act --meta ref=fold:<act id> <to> <line>`), whatever
-`--act-seat` says. Every other pair is 422, including the passkey (`approve`/`sign`, which the viewer runs against chitin-approve). Before
+`--act-seat` says. Every other pair is 422, including the passkey (`approve`/`sign`, which is chitin-approve's own page's). Before
 the actor runs, every check must pass:
 - the peer is loopback;
 - `Tailscale-User-Login` is the login;
@@ -192,8 +180,8 @@ serve, same-origin):
     Nothing is sent for an item that leaves. chitin's notify-sink sends the Web Push: VAPID, RFC 8291, one push per item ever,
     coalesced, quiet hours.
   - That url is not a page: no file holds an item's fold, which exists only in the live Needs you. It is a `/fold/` path because
-    chitin takes nothing else for a push (no query, no fragment). Both ways of opening it land on the item's row, where Sign and
-    Decline are, at the viewer's own location `#/needs/approvals/needs-sign-<id>`:
+    chitin takes nothing else for a push (no query, no fragment). Both ways of opening it land on the item's row, where the link
+    to its sign page is, at the viewer's own location `#/needs/approvals/needs-sign-<id>`:
     - A tap on the push: the service worker (`sw.js` `itemUrl`) maps the path onto the app's scope. On a host that serves Basis at
       its root (`https://basis.<tailnet>.ts.net/`) the `/fold` lead is dropped, so the tap opens `/#/needs/approvals/needs-sign-<id>`.
     - The url opened as a plain link (chitin's say to bobby, the notify outbox): on such a host the request still carries the
@@ -248,7 +236,7 @@ document the way the viewer does and writes nothing (src/basis.rs, src/bin/basis
     … [--needs <needs.json>]                # Needs you read live, as the viewer reads it
 
 With `--needs` (a saved `needs.json` answer), the document gets the same overlay the viewer gives it, so
-`Needs you/Approvals/<item>` is the same path in both. An act on an intent reads `act: Sign with passkey [approve <id>]`.
+`Needs you/Approvals/<item>` is the same path in both. Its link reads `Open the sign page: message to <recipient>: <first words>  ↗ /approve/<id>`.
 
 The document is `--doc`, else `$BASIS_DOC`, else fleet-map's `~/.local/state/fold-data/fleet/page.json`. A path is a list of
 steps joined by `/`. Each step is a fold's id, as written or as its page's anchor writes it, or else its title (case folded),
@@ -260,7 +248,7 @@ so `needs`, `"Needs you"` and `needs/needs-ask-0` all reach the same fold. The t
 - one line per row, holding the row's spoken words (ax.rs `spoken`, the words a screen reader says);
 - `→ <path>` on a row that goes into a fold. That path is the page's row anchor, and `basis read` takes it.
 - `↗ <href>` on a row whose link comes from the data;
-- `act: <name> [<act id>]` for acts (`[<call> <intent>]` for an act on an intent).
+- `act: <name> [<act id>]` for acts.
 
 `--json` prints the fold's accessibility tree instead. `tests/basis.rs` holds every walk golden's folds against
 `goldens/basis/<case>.txt`, and checks that every `→` path resolves and is an anchor its page writes.

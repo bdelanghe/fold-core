@@ -142,11 +142,6 @@ fn node(ax: &Value, n: &mut usize, row: Option<&str>) -> Result<(El, Option<Stri
         e.attrs.push(("aria-label", named.clone()));
         e.attrs.push(("method", js::string(get(ax, "method"))));
         e.attrs.push(("action", js::string(get(ax, "action"))));
-        // an act on an intent (ax.rs act_form), which the viewer's script takes: its id and call
-        if let (Some(i), Some(c)) = (get(ax, "intent").and_then(Value::as_str), get(ax, "call").and_then(Value::as_str)) {
-            e.attrs.push(("data-intent", i.to_string()));
-            e.attrs.push(("data-call", c.to_string()));
-        }
         // a notification act (ax.rs act_form): its call
         if let Some(p) = get(ax, "push").and_then(Value::as_str) {
             e.attrs.push(("data-push", p.to_string()));
