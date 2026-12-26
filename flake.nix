@@ -126,7 +126,7 @@
         # every fold's DOM without a refusal (the AX gate), and the walk over what it shows (the load gate)
         viewer = pkgs.runCommand "fold-core-viewer" { nativeBuildInputs = [ pkgs.bun ]; } ''
           cp -r ${self}/js ${self}/goldens ${self}/viewer .
-          HOME=$TMPDIR FOLD_CORE_WASM=${self.packages.${pkgs.stdenv.hostPlatform.system}.wasm}/lib/fold_core.wasm bun test ./viewer/viewer.test.ts
+          HOME=$TMPDIR FOLD_CORE_WASM=${self.packages.${pkgs.stdenv.hostPlatform.system}.wasm}/lib/fold_core.wasm bun test ./viewer/viewer.test.ts ./viewer/sign.test.ts
           touch $out
         '';
         # the native library through its C ABI on every golden (js/parity.test.ts and js/rotor.test.ts with FOLD_CORE_NATIVE): native/roundtrip.c links it as a

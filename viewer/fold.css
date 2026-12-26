@@ -33,6 +33,7 @@ aside.notices{box-sizing:border-box;max-width:42rem;height:4.8em;margin:16px aut
 aside.notices p{margin:0}
 /* (an empty live region stays in the accessibility tree, at no height: one not there when its words come may not be announced) */
 aside.notices p:not([role]):empty{display:none}
+aside.notices a{color:inherit}
 nav ol{list-style:none;margin:0;padding:0;font:var(--s-1)/1.6 var(--face)}
 nav li{display:inline}
 nav a{display:inline-block;max-width:14ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
@@ -55,6 +56,8 @@ body.keys ol.rows li.cur .enter{display:block}
 /* A property row (the object's own words, its link, when its data is from): read, not entered. */
 ol.rows li.prop{display:block;cursor:default;min-height:0}
 ol.rows li.prop a{color:var(--accent)}
+/* What is signed is read as it was written: its line breaks and spaces, as many as there are. */
+main:has(form[data-intent]) ol.rows li.prop>span{white-space:pre-wrap;overflow-wrap:anywhere}
 li.act button{font-family:inherit;font-size:var(--s0);color:var(--paper);background:var(--accent);border:1px solid var(--accent);border-radius:.4em;padding:.5em 1em;min-height:44px}
 /* Decline is told from Sign by its word and its shape, never by colour alone (Bobby, Clax 11-03: "both being the same color isn't
    great"; WCAG 1.4.1): Sign is filled, Decline an outline in the text colour. */

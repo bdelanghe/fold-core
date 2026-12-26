@@ -75,6 +75,11 @@ addendum 1). Both are forms carrying `data-intent` and `data-call`, and `viewer/
   approval is never signed when the challenge says otherwise. chitin binds each assertion to its verdict and the item's h, so
   neither can be replayed as the other.
 
+An item the fold can't show exactly has neither act. It says so in one sentence and links to its own page on chitin-approve,
+`/approve/<id>`, where all of it is read and either verdict given. That is an item with a line that names a long text (`blob:`), or
+with a character a fold drops or that is drawn as nothing (`src/needs.rs` `shown_whole` and `sign.js` `shownWhole` are one rule, on
+the cases in `goldens/needs/whole.json`). A challenge that is refused is said once, with the same link after the notice.
+
 Either way, the script first says the challenge's own recipient, text and h (the frame hash, else the intent's text hash). If those
 are not what the item showed, it stops before the passkey; otherwise it runs `navigator.credentials.get` and posts the assertion.
 It retries 429, and a 504 on the challenge, but never an assertion. The endpoints are built from the intent's 12-hex id

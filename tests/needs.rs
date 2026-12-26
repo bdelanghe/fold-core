@@ -104,6 +104,35 @@ fn the_overlay_puts_the_live_list_first_and_nothing_else() {
     bless_or_hold("overlay.json", &Value::Array(got));
 }
 
+/// goldens/needs/whole.json, by hand (viewer/sign.test.ts holds sign.js to the same cases): an item its fold shows whole has its two
+/// forms and shows its text to the letter; any other has no form, one sentence and the link to its sign page.
+#[test]
+fn an_item_is_signed_here_only_when_its_fold_shows_all_of_it() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("goldens/needs/whole.json");
+    let cases: Vec<Value> = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    for c in cases {
+        let what = c["what"].as_str().unwrap();
+        let waiting = json!([{ "id": ID, "as": "bobby", "to": c["to"], "text": c["text"], "declined": false, "expired": false }]);
+        let root = overlay(json!({ "root": page(), "needs": { "as": "bobby", "waiting": waiting }, "now": NOW_MS }));
+        let folds: Value =
+            serde_json::from_str(&fold_core::wasm::fold_text(&json!({ "root": root, "opts": { "localTimeZone": "UTC" } }).to_string()))
+                .unwrap();
+        let node = folds.as_array().unwrap().iter().find(|p| p[0] == "needs~approvals~needs-sign-0123456789ab").unwrap()[1].clone();
+        let at = ["needs", "approvals", "needs-sign-0123456789ab"];
+        let tree = fold_core::wasm::ax_text(
+            &json!({ "node": node, "path": at, "mode": "folds", "href": "viewer", "localTimeZone": "UTC" }).to_string(),
+        );
+        let whole = c["whole"] == json!(true);
+        assert_eq!(tree.matches("\"role\":\"form\"").count(), if whole { 2 } else { 0 }, "{what}: {tree}");
+        assert_eq!(tree.contains(&format!("\"href\":\"/approve/{ID}\"")), !whole, "{what}: {tree}");
+        assert_eq!(tree.contains(fold_core::needs::ELSEWHERE.0), !whole, "{what}: {tree}");
+        if whole {
+            assert!(node["text"].as_array().unwrap().contains(&c["text"]), "{what}: {node}");
+            assert_eq!(node["title"], json!(format!("To {}", c["to"].as_str().unwrap())), "{what}");
+        }
+    }
+}
+
 /// The live document folded: Needs you › Approvals › the item, at the producer's id, with its two forms, each naming the intent.
 #[test]
 fn a_live_item_is_a_fold_with_two_passkey_verdicts() {
