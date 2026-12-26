@@ -11,6 +11,9 @@
 //!   approval flow"): Approve (`approve`, the item's first act: Enter and the rotor's first action run it) and Decline (`decline`,
 //!   its second). chitin-approve binds each assertion to its verdict and the item's h, so one can't be replayed as the other. Both
 //!   are named by the intent alone ([`intent_of`]); the endpoints are built from that id, never read from a document.
+//! - **An item its fold can't show whole** ([`shown_whole`]) has no acts: a line of it names a long text (`blob:`), or some character of
+//!   it would be dropped or drawn as nothing. It says so and links to chitin-approve's own page for it ([`sign_page`]), where all of it
+//!   is read and either verdict given. viewer/sign.js `shownWhole` is the same rule, held before a challenge is asked for.
 //! - **The overlay** takes the producer's sign items out of the Needs-you section and puts the live ones first, in a titled group,
 //!   "Approvals" (a fold of its own: its heading is the rotor's group heading, `]]`/`[[` step to it). When the live read failed, the
 //!   group says why and holds nothing to sign, so a stale page never offers a signature. The other items stay where the producer
@@ -48,6 +51,61 @@ pub fn endpoints(id: &str, verdict: &str) -> Option<(String, String)> {
         "decline" => Some((format!("/approve/v1/decline/{id}"), format!("/approve/v1/decline/{id}"))),
         _ => None,
     }
+}
+
+/// chitin-approve's own page for one intent. viewer/sign.js `signPage` is the same path.
+pub fn sign_page(id: &str) -> String {
+    format!("/approve/{id}")
+}
+
+/// What an item its fold can't show whole says to do, and what its link to [`sign_page`] is called.
+pub const ELSEWHERE: (&str, &str) =
+    ("Read it on the sign page, then approve or decline it there. This page can't show all of it exactly.", "Open the sign page");
+
+/// Characters drawn as nothing, besides controls: soft hyphen, joiners, fillers, zero-width and bidi marks, variation selectors, tags.
+/// The list chitin-approve's page goes by; viewer/sign.js `UNSEEN` is the same one.
+const UNSEEN: [(char, char); 18] = [
+    ('\u{ad}', '\u{ad}'),
+    ('\u{34f}', '\u{34f}'),
+    ('\u{61c}', '\u{61c}'),
+    ('\u{115f}', '\u{1160}'),
+    ('\u{17b4}', '\u{17b5}'),
+    ('\u{180b}', '\u{180f}'),
+    ('\u{200b}', '\u{200f}'),
+    ('\u{202a}', '\u{202e}'),
+    ('\u{2060}', '\u{206f}'),
+    ('\u{2800}', '\u{2800}'),
+    ('\u{3164}', '\u{3164}'),
+    ('\u{fe00}', '\u{fe0f}'),
+    ('\u{feff}', '\u{feff}'),
+    ('\u{ffa0}', '\u{ffa0}'),
+    ('\u{fff9}', '\u{fffb}'),
+    ('\u{1bca0}', '\u{1bca3}'),
+    ('\u{1d173}', '\u{1d17a}'),
+    ('\u{e0000}', '\u{e01ef}'),
+];
+
+/// Whether an item's fold shows every character of `to` and `text`, and they are all there is to read. Not when a line names a long
+/// text (`blob:`), nor with a character that is not seen, a space other than U+0020, a space or line break at an end (the fold trims
+/// it) or a space before a line break, nor when the fold leaves the text or the recipient out (a text that is the item's own title; a
+/// recipient that reads as a reference, `x#12`). Cases: goldens/needs/whole.json.
+pub fn shown_whole(to: &str, text: &str) -> bool {
+    let seen =
+        |c: char| c == ' ' || !(c.is_control() || c.is_whitespace() || UNSEEN.iter().any(|&(from, last)| (from..=last).contains(&c)));
+    let names_long = |line: &str| {
+        let line = line.trim_start_matches(' ');
+        line.get(..4).is_some_and(|w| w.eq_ignore_ascii_case("blob")) && line[4..].trim_start_matches(' ').starts_with(':')
+    };
+    !to.is_empty()
+        && !to.contains('#')
+        && to == to.trim()
+        && to.chars().all(seen)
+        && !text.is_empty()
+        && text == text.trim()
+        && !text.contains(" \n")
+        && text.chars().all(|c| c == '\n' || seen(c))
+        && !text.split('\n').any(names_long)
+        && crate::js::strip_quotes(text) != format!("To {to}")
 }
 
 /// The two verdicts a Needs-you item takes, in its acts' order: Enter runs the first.
@@ -106,12 +164,17 @@ pub fn item(w: &Value, now_ms: i64) -> Value {
     m.insert("text".into(), text(w, "text").unwrap_or("").into());
     m.insert("quoted".into(), true.into());
     m.insert("why".into(), format!("Waits for your signature. Queued by {by}; intent {id}{hash}.").into());
-    m.insert("action".into(), "Approve or decline it with your passkey.".into());
+    let whole = shown_whole(text(w, "to").unwrap_or(""), text(w, "text").unwrap_or(""));
+    m.insert("action".into(), if whole { "Approve or decline it with your passkey." } else { ELSEWHERE.0 }.into());
     // when it was queued: chitin's own time, so the item reads the same on every read; else its age at `now_ms`, as sign.ts
     let queued =
         text(w, "created_at").and_then(|c| chrono::DateTime::parse_from_rfc3339(c).ok()).and_then(|t| iso_ms(t.timestamp_millis()));
     if let Some(at) = queued.or_else(|| w.get("age_s").and_then(Value::as_f64).and_then(|s| iso_ms(now_ms - (s * 1000.0).round() as i64))) {
         m.insert("at".into(), at.into());
+    }
+    if !whole {
+        m.insert("link".into(), json!({ "href": sign_page(id), "label": ELSEWHERE.1 }));
+        return Value::Object(m);
     }
     let act = |(verdict, label): (&str, &str)| {
         let (c, a) = endpoints(id, verdict).unwrap_or_default();

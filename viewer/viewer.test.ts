@@ -319,7 +319,7 @@ test("sign: approve signs only the challenge's own intent, said before it asks, 
   expect((await sign(id, "approve", shown, g)).said).toBe("Not signed: the challenge is for another intent.");
   // refused: chitin's reason, nothing signed
   g = gateway(it, { refuse: "recipient personal-assistant is not running" });
-  expect(await sign(id, "approve", shown, g)).toEqual({ ok: false, said: "Not signed: recipient personal-assistant is not running." });
+  expect(await sign(id, "approve", shown, g)).toEqual({ ok: false, said: "Not signed: recipient personal-assistant is not running. A link to the sign page follows.", page: "/approve/0123456789ab" });
   expect(g.calls.length).toBe(1);
   // no longer waiting (signed, sent, declined, being signed or expired): nothing to sign, and `changed`, so the page reads Needs you
   // again and the row goes, rather than failing the same way on every press (Bobby 11-03: "I can't sign these two, it always fails")
@@ -1074,7 +1074,7 @@ function page() {
   for (const [p, a] of [["id", "id"], ["className", "class"], ["tabIndex", "tabindex"], ["href", "href"], ["type", "type"], ["target", "target"], ["rel", "rel"]])
     Object.defineProperty(E.prototype, p, { get(this: E) { return this.attrs.get(a) ?? ""; }, set(this: E, v) { this.attrs.set(a, String(v)); } });
   const body: any = new E("body"), main: any = new E("main");
-  body.append(main, ...["stale", "unread", "not-read", "failed", "notice"].map((id) => { const p: any = new E("p"); p.id = id; return p; }));
+  body.append(main, ...["stale", "unread", "not-read", "failed", "notice", "sign-page"].map((id) => { const p: any = new E("p"); p.id = id; return p; }));
   const find = (e: any, id: string): any => e.children.map((c: any) => (c.id === id ? c : find(c, id))).find(Boolean) ?? null;
   const document = { body, title: "", createElement: (t: string) => new E(t), getElementById: (id: string) => find(body, id), querySelector: (s: string) => body.querySelector(s), querySelectorAll: (s: string) => body.querySelectorAll(s),
     get activeElement() { return at.focus ?? body; }, addEventListener: (k: string, f: any) => { at.on[k] = f; } };
@@ -1242,6 +1242,20 @@ test("redraw: an item with acts whose words changed is a new row: the heading ha
   // words its fold shows the same way, or a reader not on the button, make no difference
   p.view.draw(two, false, [{ ...other[0], to: "another-seat" }]);
   expect(status()).toMatch(/^This item changed at /);
+});
+
+test("an item its fold can't show whole says so and links to its sign page, with nothing to sign or decline and nothing for Enter to run", async () => {
+  for (const text of [`Read this.\nblob: sha256:${"1".repeat(64)}`, "Route\u{200b} the plan."]) {
+    const p = page(), [nodes, asks] = await approval(text);
+    p.location.hash = "#/needs/approvals/needs-sign-0123456789ab";
+    p.view.draw(nodes, true, asks);
+    const main = p.document.querySelector("main");
+    expect(main.textContent).toContain("Read it on the sign page, then approve or decline it there. This page can't show all of it exactly.");
+    expect(main.querySelectorAll("form")).toEqual([]);
+    expect(main.querySelectorAll("a").filter((a: any) => a.getAttribute("href") === "/approve/0123456789ab").map((a: any) => a.textContent)).toEqual(["Open the sign page"]);
+    p.at.on.keydown({ key: "Enter", target: p.document.activeElement, preventDefault: () => {} });
+    expect(p.at.submits).toEqual([]);
+  }
 });
 
 test("submit: what is signed is held to the words on the page, not to a newer read's that is not drawn", async () => {

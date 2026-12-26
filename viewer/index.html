@@ -54,8 +54,9 @@
      so: the kept copy's note (which the heading is described by), why what waits could not be read (so nothing can be signed),
      why the document named in the address was not read, and that the last read failed. Two are polite live regions: #failed, whose
      words are the same for as long as reads fail, so they are announced once; and #notice, which says what was just done: a passkey
-     ceremony's steps and result, a notification result, an item that changed as it was read. -->
-<aside id="notices" class="notices" aria-label="Notices"><p id="stale" class="stale"></p><p id="unread"></p><p id="not-read"></p><p id="failed" role="status"></p><p id="notice" role="status">No notices</p></aside>
+     ceremony's steps and result, a notification result, an item that changed as it was read. After it, while the notice is about an
+     item to be signed on its own page, is the link to that page (#sign-page). -->
+<aside id="notices" class="notices" aria-label="Notices"><p id="stale" class="stale"></p><p id="unread"></p><p id="not-read"></p><p id="failed" role="status"></p><p id="notice" role="status">No notices</p><a id="sign-page" hidden>Open the sign page</a></aside>
 <main><h1 tabindex="-1">Loading…</h1></main>
 <!-- The rotor's drawer (r, rotor.js): the kinds as a listbox, Allie's. Fixed over the page, out of its flow, so opening it never moves
      the fold or the notices zone; what the rotor says is said in the notices zone (#notice), never in a live region of its own. -->
@@ -71,7 +72,7 @@
 // derives the DOM from that tree alone; this file only routes, follows the data and moves the cursor.
 // Keys are Allie's (vim): j/k move, l or Enter goes in, h goes back out; ]] and [[ go to the next and previous fold beside this one
 // (the next group from a group, the next item from an item: vim's section motions); Enter on a fold with no rows to go into runs its
-// first act (a Needs-you item's Approve, or its ack): the rotor's first action. Decline is the item's second act, its own button.
+// first act (a Needs-you item's Approve, or its ack): the rotor's first action. Decline is its own button, never Enter's.
 // As a deck (#slides/<path>, or a page whose folds say present "slides" opened with no path) the same fold is a slide: → and ← go to
 // the next and previous slide in reading order; l or Enter still goes into the point under the cursor, h back out.
 // The rotor is Allie's (rotor.js): r opens its kinds; in a kind, j/k step through its items (focus moves to each), ] [ change kind,
@@ -155,12 +156,17 @@ function stale() {
   line("unread", needsUrl && live?.error ? `What waits for your signature could not be read here, so nothing can be signed: ${live.error}` : "");
   line("not-read", data.error ? `Not read: ${data.error}` : "");
   line("failed", failed ? "The data could not be read just now. What is shown is from an earlier read." : "");
-  say(said_);
+  say(said_, page_);
 }
 // The one place a notice is said (the notices zone): `m`, or "No notices" when there is none and no kept-copy note either.
+// `page`: the sign page the notice is about, linked after it for as long as it is said.
 let said_ = null;
-function say(m) {
-  said_ = m || null;
+let page_ = null;
+function say(m, page) {
+  said_ = m || null; page_ = page || null;
+  const a = document.getElementById("sign-page");
+  if (page_) a.href = page_;
+  a.hidden = !page_;
   const quiet = !kept && !failed && !document.getElementById("unread").textContent && !document.getElementById("not-read").textContent;
   const n = document.getElementById("notice"), t = said_ ?? (quiet ? "No notices" : "");
   if (n.textContent !== t) n.textContent = t;
@@ -319,7 +325,7 @@ addEventListener("keydown", e => {
   if (e.key === "Enter" && /^(a|button|select)$/i.test(e.target.tagName)) return; // it does its own thing, once
   const p = pathOf(location.hash), k = node?.kids ?? [], deck = modeOf(location.hash, node) === "slides";
   const twice = (key) => { const again = keyAt.key === key && performance.now() - keyAt.t < 800; keyAt = again ? { key: "", t: 0 } : { key, t: performance.now() }; return again; };
-  const act = !k.length && e.key === "Enter" ? document.querySelector("main form.act") : null;
+  const first = !k.length && e.key === "Enter" ? document.querySelector("main form.act") : null, act = first?.dataset.call === "decline" ? null : first;
   if (e.key === "]" || e.key === "[") { const to = twice(e.key) && beside(nodes, p, e.key === "]" ? 1 : -1); if (to) location.hash = href(to); }
   else if (act && reread) { reread = false; say("Nothing was done: this item has changed. Read it, then press Enter again."); }
   else if (act) act.requestSubmit();
@@ -368,7 +374,7 @@ document.addEventListener("submit", async (e) => {
     r = shown ? await sign(id, call, { to: shown.to, text: shown.text }, { say: tell }) : { ok: false, changed: true, said: "Nothing was signed: this isn't waiting for you now." };
   } else { f.removeAttribute("aria-busy"); return; }
   f.removeAttribute("aria-busy");
-  if (!r.ok && !r.changed) { tell(r.said); return; }
+  if (!r.ok && !r.changed) { tell(r.said, r.page); return; }
   await load();
   if (nodes.has(docId(at))) { render(false); tell(r.said); return; }
   // the nearest fold still there: its group, or Needs you when that was the group's last item

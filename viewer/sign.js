@@ -17,6 +17,16 @@ export const ENDPOINTS = {
   approve: (id) => [`/approve/v1/challenge/${id}`, `/approve/v1/assertion/${id}`],
   decline: (id) => [`/approve/v1/decline/${id}`, `/approve/v1/decline/${id}`],
 };
+/** chitin-approve's own page for one intent (src/needs.rs `sign_page`): built from the id, never taken from an answer. */
+export const signPage = (id) => `/approve/${id}`;
+/** A character that is not seen, or a space other than U+0020 (a line break is neither): src/needs.rs `UNSEEN`, the same list. */
+const UNSEEN = /[^\S\n ]|[\0-\x09\x0b-\x1f\x7f-\x9f\xad\u{34f}\u{61c}\u{115f}\u{1160}\u{17b4}\u{17b5}\u{180b}-\u{180f}\u{200b}-\u{200f}\u{202a}-\u{202e}\u{2060}-\u{206f}\u{2800}\u{3164}\u{fe00}-\u{fe0f}\u{feff}\u{ffa0}\u{fff9}-\u{fffb}\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e01ef}]/u;
+/** Whether an item's fold shows every character of its recipient and text, and they are all there is to read: src/needs.rs
+ * `shown_whole`, the same rule on the same cases (goldens/needs/whole.json). An item that is not is signed on its own page. */
+export const shownWhole = ({ to, text }) => typeof to === "string" && typeof text === "string"
+  && to !== "" && to === to.trim() && !/[#\n]/.test(to) && !UNSEEN.test(to)
+  && text !== "" && text === text.trim() && !text.includes(" \n") && !UNSEEN.test(text)
+  && !/^ *blob *:/im.test(text) && text.replace(/^"/, "").replace(/"$/, "") !== `To ${to}`;
 const DONE = { approve: (to) => `Sent to ${to}.`, decline: (_, id) => `Declined ${id}.` };
 const VERB = { approve: "Signing", decline: "Declining" };
 /** chitin-approve's refusals for an intent that is no longer waiting (src/approve-webauthn.ts `notWaiting`): signed, sent, declined,
@@ -49,17 +59,21 @@ const hOf = (c) => (typeof c.frame?.hash === "string" ? c.frame.hash : typeof c.
 /**
  * One verdict on one intent with the passkey: `verdict` is "approve" or "decline". `shown` is what the item showed ({to, text});
  * `say(line)` is told the challenge's own words before the passkey is asked. Resolves to {ok: true, said} or {ok: false, said,
- * changed?}. Nothing is signed when the challenge's intent is not the one shown, or its verdict is not the one asked for.
+ * changed?, page?}. Nothing is signed when the challenge's intent is not the one shown, or its verdict is not the one asked for.
+ * `page` is the intent's sign page, to be linked beside what is said: when what was shown is not all of it (`shownWhole`; nothing is
+ * asked for then), and when the challenge was refused.
  */
 export async function sign(id, verdict, shown, { fetch = globalThis.fetch, credentials = globalThis.navigator?.credentials, say = () => {}, wait = (ms) => new Promise((z) => setTimeout(z, ms)) } = {}) {
   const not = verdict === "decline" ? "Not declined" : "Not signed";
   if (typeof verdict !== "string" || !Object.hasOwn(ENDPOINTS, verdict)) return { ok: false, said: "Not signed: that is not a verdict." };
   if (!intentOk(id)) return { ok: false, said: `${not}: that is not an intent.` };
   const [challenge, assertion] = ENDPOINTS[verdict](id);
+  const elsewhere = (because) => ({ ok: false, said: `${not}: ${because.replace(/\.$/, "")}. A link to the sign page follows.`, page: signPage(id) });
+  if (!shownWhole(shown ?? {})) return elsewhere("this page can't show all of it exactly");
   try {
     const c = await again(() => fetch(challenge, { cache: "no-store" }), 504, wait);
     if (!c.ok && typeof c.reason === "string" && GONE.test(c.reason)) return { ok: false, changed: true, said: `Nothing to sign: ${c.reason}.` };
-    if (!c.ok) throw c.reason ?? "the challenge was refused";
+    if (!c.ok) return elsewhere(why(c.reason ?? "the challenge was refused"));
     // a decline's challenge must say it is one (addendum 1's binding); an approve's may say so, and may not say otherwise
     if (verdict === "decline" ? c.verdict !== "decline" : c.verdict !== undefined && c.verdict !== "approve") throw `the challenge is not for ${verdict === "decline" ? "a decline" : "an approval"}`;
     const it = c.intent ?? {}, h = hOf(c);
