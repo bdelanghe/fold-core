@@ -132,6 +132,7 @@ fn a_live_item_is_a_fold_with_one_link_to_its_sign_page() {
     );
     let said = tree.to_string();
     assert!(said.contains("Route the plan to the hubs.") && said.contains(fold_core::needs::ON_SIGN_PAGE), "{said}");
+    assert!(said.contains("This page may not show all of it."), "{said}");
     let html: Value = serde_json::from_str(&fold_core::wasm::html_text(&tree.to_string())).unwrap();
     let html = html["html"].as_str().unwrap();
     assert!(!html.contains("<form") && !html.contains("<button"), "{html}");

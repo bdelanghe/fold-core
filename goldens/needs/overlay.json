@@ -111,7 +111,7 @@
                   "text": "Route the plan to the hubs.",
                   "quoted": true,
                   "why": "Waits for your signature. Queued by claude-break-glass; intent 0123456789ab, text hash deadbeefcafe.",
-                  "action": "Read it on the sign page, then approve or decline it there.",
+                  "action": "Read it on the sign page, then approve or decline it there. This page may not show all of it.",
                   "at": "2026-10-30T11:57:55.000Z",
                   "link": {
                     "href": "/approve/0123456789ab",
@@ -125,7 +125,7 @@
                   "text": "Land <b>it</b> \"now\".",
                   "quoted": true,
                   "why": "Waits for your signature. Queued by an unknown seat; intent 0a0a0a0a0a0a.",
-                  "action": "Read it on the sign page, then approve or decline it there.",
+                  "action": "Read it on the sign page, then approve or decline it there. This page may not show all of it.",
                   "link": {
                     "href": "/approve/0a0a0a0a0a0a",
                     "label": "Open the sign page: message to personal-cake-goal: Land <b>it</b> \"now\""
@@ -742,7 +742,7 @@
                   "text": "Route the plan to the hubs.",
                   "quoted": true,
                   "why": "Waits for your signature. Queued by claude-break-glass; intent 0123456789ab, text hash deadbeefcafe.",
-                  "action": "Read it on the sign page, then approve or decline it there.",
+                  "action": "Read it on the sign page, then approve or decline it there. This page may not show all of it.",
                   "at": "2026-10-30T11:57:55.000Z",
                   "link": {
                     "href": "/approve/0123456789ab",
@@ -756,7 +756,7 @@
                   "text": "Land <b>it</b> \"now\".",
                   "quoted": true,
                   "why": "Waits for your signature. Queued by an unknown seat; intent 0a0a0a0a0a0a.",
-                  "action": "Read it on the sign page, then approve or decline it there.",
+                  "action": "Read it on the sign page, then approve or decline it there. This page may not show all of it.",
                   "link": {
                     "href": "/approve/0a0a0a0a0a0a",
                     "label": "Open the sign page: message to personal-cake-goal: Land <b>it</b> \"now\""

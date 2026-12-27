@@ -16,6 +16,6 @@ in: Everything › Needs you › Approvals
 # To personal-assistant: Route the plan to the hubs
 Route the plan to the hubs.
 Fri 11:57
-What to do: Read it on the sign page, then approve or decline it there.
+What to do: Read it on the sign page, then approve or decline it there. This page may not show all of it.
 Waits for your signature. Queued by claude-break-glass; intent 0123456789ab, text hash deadbeefcafe.
 Open the sign page: message to personal-assistant: Route the plan to the hubs  ↗ /approve/0123456789ab

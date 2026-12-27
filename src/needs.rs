@@ -42,7 +42,7 @@ pub fn sign_page(id: &str) -> String {
 }
 
 /// What an item says to do.
-pub const ON_SIGN_PAGE: &str = "Read it on the sign page, then approve or decline it there.";
+pub const ON_SIGN_PAGE: &str = "Read it on the sign page, then approve or decline it there. This page may not show all of it.";
 
 /// The most characters of a message an item's name has.
 const OPENING: usize = 40;

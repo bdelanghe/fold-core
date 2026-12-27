@@ -1154,7 +1154,7 @@ test("an item that waits for a signature has its words and one link, to its sign
     p.location.hash = "#/needs/approvals/needs-sign-0123456789ab";
     p.view.draw(nodes, true);
     const main = p.document.querySelector("main");
-    expect(main.textContent).toContain("Read it on the sign page, then approve or decline it there.");
+    expect(main.textContent).toContain("Read it on the sign page, then approve or decline it there. This page may not show all of it.");
     expect(main.querySelectorAll("form")).toEqual([]);
     expect(main.querySelectorAll("a").filter((a: any) => a.getAttribute("href").startsWith("/")).map((a: any) => [a.textContent, a.getAttribute("href")])).toEqual([[`Open the sign page: message to personal-assistant: ${opening}`, "/approve/0123456789ab"]]);
     p.at.on.keydown({ key: "Enter", target: p.document.activeElement, preventDefault: () => {} });
