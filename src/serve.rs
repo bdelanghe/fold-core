@@ -28,7 +28,7 @@
 //!   Nothing is rendered per request (the pages are rendered at publish time, page.rs), so there is no `render` entry.
 //! - **No Reporting:** no `Reporting-Endpoints` and no report-only CSP, since no sink is deployed to take them (Bobby f2717c12).
 //! - **Paths:** percent-decoded, as darkhttpd does; a `.` or `..` segment, a NUL or a backslash is refused (400). No listings. The
-//!   act map (`_acts.json`, page.rs) is the server's own and never served.
+//!   act map (`_acts.json`, page.rs) is the server's own and never served, in whatever case its name is typed.
 //! - **A page with an act:** served with each posting form's token filled (for the person this server acts for, when it is they
 //!   who ask) and its status line said from `?did=`, so its ETag is the filled bytes' and it is `private, no-cache`.
 
@@ -86,13 +86,16 @@ impl Private {
     fn covers(&self, segs: &[String]) -> bool {
         self.prefixes.iter().any(|p| {
             let want: Vec<&str> = p.split('/').filter(|s| !s.is_empty()).collect();
-            // in any case: on a case-insensitive filesystem (a Mac's, by default) `SEATS/a` opens `seats/a`, so it is held the same.
-            // Folded as lower, upper, then lower, so U+017F (long s) and U+212A (Kelvin sign) fold too, and U+1E9E (capital sharp s)
-            // and U+00DF reach "ss" as APFS folds them: a wider match only ever refuses more.
-            let fold = |s: &str| s.to_lowercase().to_uppercase().to_lowercase();
-            !want.is_empty() && segs.len() >= want.len() && want.iter().zip(segs).all(|(w, s)| fold(w) == fold(s))
+            !want.is_empty() && segs.len() >= want.len() && want.iter().zip(segs).all(|(w, s)| any_case(w) == any_case(s))
         })
     }
+}
+
+/// A name as compared in any case: on a case-insensitive filesystem (a Mac's, by default) `SEATS/a` opens `seats/a`, so it is held
+/// the same. Folded as lower, upper, then lower, so U+017F (long s) and U+212A (Kelvin sign) fold too, and U+1E9E (capital sharp s)
+/// and U+00DF reach "ss" as APFS folds them: a wider match only ever refuses more, or keeps more from being stored.
+fn any_case(s: &str) -> String {
+    s.to_lowercase().to_uppercase().to_lowercase()
 }
 
 /// The fold or file a request is for, as decoded segments with the empties dropped: its act route's and its comment page's fold
@@ -952,7 +955,7 @@ fn file(site: &Site, req: &Request, path: &str, now: i64) -> Response {
     }
     // the file is found with the empty segments dropped (`//_acts.json` is `_acts.json`), so every check is made on that path too
     let at: Vec<&str> = segs.iter().copied().filter(|s| !s.is_empty()).collect();
-    if at == [page::ACTS] {
+    if at.len() == 1 && any_case(at[0]) == any_case(page::ACTS) {
         return Response::text(404, "no such fold or file");
     }
     let mut fp = site.root.clone();
@@ -994,8 +997,8 @@ fn file(site: &Site, req: &Request, path: &str, now: i64) -> Response {
         }
     }
     // `/` after it, so a prefix `sign/` covers the directory `sign` as well as what is under it
-    let joined = format!("{}/", at.join("/"));
-    let class = if site.no_store.iter().any(|p| joined.starts_with(p.as_str())) {
+    let joined = any_case(&format!("{}/", at.join("/")));
+    let class = if site.no_store.iter().any(|p| joined.starts_with(&any_case(p))) {
         Class::NoStore
     } else if rel.contains("@sha256:") {
         Class::Immutable

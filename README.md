@@ -173,7 +173,7 @@ the actor runs, every check must pass:
 - the form's token (src/act.rs: HMAC over the act id, its fixity, expiry and login, 12 hours) is this server's, current, and for
   the act as it stands.
 
-The act comes from the site's act map (`_acts.json`, written by `site()` and never served), not from the form. Success is a `303`
+The act comes from the site's act map (`_acts.json`, written by `site()` and never served, in any letter case), not from the form. Success is a `303`
 back to the fold, whose status line then says what was done. A stale token, or a fold that changed, gets the page back with
 fresh tokens and nothing done. Each POST leaves one line in `acts.jsonl` (0600); for a say, that line has the text's length and
 sha-256, never the text. goldens/serve/acts.json holds every refusal and success, and tools/act-e2e.sh (`checks.act-e2e`) runs
