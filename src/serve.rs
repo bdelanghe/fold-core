@@ -10,8 +10,8 @@
 //! is kept but not deployed. With `--needs-as <title>` it also reads Needs you live ([`NEEDS`]: that title's waiting intents, from
 //! chitin, on each request), under the same checks. With `--notify-as <seat>` too, it sends Needs you's notifications (BRIEF
 //! addendum 2) through chitin, which keeps the subscriptions and VAPID key and sends the Web Push: [`PUSH`]'s three routes hand a
-//! device's subscription to `chitin push`, and [`watch`] emits one `chitin notify` Needs-you record per new waiting intent. A verdict never comes here, approve or decline: the viewer runs the passkey in
-//! the page against chitin-approve's own `/approve/v1/*` (viewer/sign.js), which binds it, and the seats verify it. [`answer`] is pure (a
+//! device's subscription to `chitin push`, and [`watch`] emits one `chitin notify` Needs-you record per new waiting intent. A verdict never comes here, approve or decline: each
+//! item links to chitin-approve's own page for it (needs.rs), where the passkey runs, and the seats verify it. [`answer`] is pure (a
 //! request, a directory and the time in; a response and its log line out), so tests/serve.rs holds every class and every refusal
 //! as goldens without a socket; [`run`] is the loopback loop around it (http.rs, src/bin/fold.rs).
 //!

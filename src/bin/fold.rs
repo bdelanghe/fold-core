@@ -7,7 +7,7 @@
 //!   the key is made if missing (0600), an ack's seat is `fold-act` unless named, and each act's line goes
 //!   to `--act-log`, by default `acts.jsonl` beside the key. With `--needs-as <title>` too, `GET needs.json` lists what waits for
 //!   that chitin title's signature, read live (`chitin pending --as <title> --json`): Needs you's Approvals (src/needs.rs). Its
-//!   verdicts, approve and decline, are each a passkey the viewer runs against chitin-approve, never this server. With
+//!   verdicts, approve and decline, are each a passkey on chitin-approve's own page, never this server's. With
 //!   `--notify-as <seat>` too (BRIEF addendum 2), each new waiting intent becomes one `chitin notify --as <seat>` Needs-you record,
 //!   which chitin's notify-sink sends as a Web Push, and `push/key`, `push/subscribe`, `push/unsubscribe` hand a device's
 //!   subscription to `chitin push` (src/serve.rs `push`, `watch`). With `--report-config <file>` (src/report.rs), `POST report-token`

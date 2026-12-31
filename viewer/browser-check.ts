@@ -1,11 +1,9 @@
 // The built viewer in a real browser (checks.viewer-browser): the package served at /fold/ and a golden page at
 // /fold-data/fleet/page.json, as on phobos, and headless Chromium at the phone's and the iPad's size. Each location must render the
 // fold the core folds there: the page loaded the module, fetched the document, folded it and derived the DOM, all in the browser.
-// Needs you is read live beside it (/fold/needs.json, two intents waiting), so every run shows Approvals; then one intent is approved
-// with Enter and the other declined with its passkey button (chitin-approve's API faked here, its decline as addendum 1 names it,
-// the passkey a stub: nothing real is signed),
-// and each leaves, its result said in the notices zone. Through it all the zone keeps its place and size and the fold does not move:
-// a notice never bumps the page (the brief's semantic-zones addendum).
+// Needs you is read live beside it (/fold/needs.json, two intents waiting), so every run shows Approvals; then each is taken off the
+// list, as when it is answered on its sign page, and leaves once the page is come back to, which the notices zone says. Through it all
+// the zone keeps its place and size and the fold does not move: a notice never bumps the page (the brief's semantic-zones addendum).
 //   VIEWER=<packages.viewer> CHROMIUM=<chromium binary> bun viewer/browser-check.ts <golden case>
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,34 +19,17 @@ const reading: Record<string, string[][]> = JSON.parse(readFileSync(join(import.
 const page = JSON.stringify(input.root), demo = JSON.stringify({ ...input.root, title: "Demo" });
 // Asleep, the host answers nothing, as phobos asleep: no refusal, no reply.
 let asleep = false;
-// Needs you, live: what fold serve's needs.json would list, and chitin-approve's two endpoints, faked; every call to them is kept.
+// Needs you, live: what fold serve's needs.json would list. Every request for a sign page, or to its endpoints, is kept: there are none.
 const intent = (id: string, to: string, text: string) => ({ id, as: "bobby", declined: false, expired: false, to, text, queued_by: "claude-break-glass", text_hash: "deadbeefcafe", created_at: "2026-10-30T11:57:55.000Z" });
 let waiting = [intent("0123456789ab", "personal-assistant", "Route the plan to the hubs."), intent("0a0a0a0a0a0a", "personal-cake-goal", "Land the edge grant.")];
 const seen: string[] = [];
-const answer = (v: unknown) => new Response(JSON.stringify(v), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
-async function live(req: Request, p: string): Promise<Response | null> {
-  if (p === "/fold/needs.json") return answer({ as: "bobby", waiting });
-  const m = p.match(/^\/approve\/v1\/(challenge|assertion|decline)\/([0-9a-f]{12})$/);
-  if (!m) return null;
-  const [, what, id] = m, it = waiting.find((w) => w.id === id);
-  seen.push(`${req.method} ${p}${req.method === "POST" ? " " + req.headers.get("content-type") : ""}`);
-  if (!it) return answer({ ok: false, reason: `${id} is not waiting` });
-  const pk = { challenge: "AQID", rpId: "127.0.0.1", allowCredentials: [{ type: "public-key", id: "CQ" }], userVerification: "required", timeout: 60000 };
-  if (what === "decline" && req.method === "GET") return answer({ ok: true, verdict: "decline", intent: it, publicKey: pk });
-  if (what === "challenge") return answer({ ok: true, intent: it, frame: { hop: it.to, hash: "f00dfeed", iat: "2026-11-02T00:00:00.000Z" },
-    publicKey: { challenge: "AQID", rpId: "127.0.0.1", allowCredentials: [{ type: "public-key", id: "CQ" }], userVerification: "required", timeout: 60000 } });
-  const body = await req.json().catch(() => null);
-  if (body?.response?.signature !== "Aw") return answer({ ok: false, reason: "not the stub's assertion" });
-  waiting = waiting.filter((w) => w.id !== id);
-  return answer(what === "assertion" ? { ok: true, message: "written m-9", outcome: "written" } : { ok: true, message: `${id} declined` });
-}
 const server = Bun.serve({
   hostname: "127.0.0.1", port: 0,
   fetch(req) {
     if (asleep) return new Promise<Response>(() => {});
     const p = new URL(req.url).pathname;
-    const l = live(req, p);
-    if (p === "/fold/needs.json" || p.startsWith("/approve/")) return l.then((r) => r ?? new Response("", { status: 404 }));
+    if (p === "/fold/needs.json") return new Response(JSON.stringify({ as: "bobby", waiting }), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    if (p.startsWith("/approve/")) seen.push(`${req.method} ${p}`);
     if (p === "/fold-data/fleet/page.json") return new Response(page, { headers: { "content-type": "application/json" } });
     if (p === "/fold-data/demo/page.json") return new Response(demo, { headers: { "content-type": "application/json" } });
     // /fold, with no slash, is the page too (as a static server or a proxy may answer it): the page must go on to /fold/
@@ -200,54 +181,50 @@ for (const [w, h] of [[390, 844], [1024, 1366]]) {
   console.log(`${ok ? "ok  " : "FAIL"} ${w}x${h} /fold/ with its host asleep: zones fresh/stale ${JSON.stringify(zones)}, opened ${[first, kept, again]}, heading ${JSON.stringify(h1)}, ${objs} rows, note ${JSON.stringify(note)} (want ${JSON.stringify(root.title)}, ${root.kids.length})`);
   if (!ok) { failed++; console.log(err.slice(-2000)); }
 }
-// Needs you, live, in the browser: the item's two acts are form landmarks named by their labels; Enter on the item runs its passkey
-// (the stub authenticator; the words said before it are the challenge's), it leaves, and its group says what was done; ]] then steps
-// from Approvals to the next fold beside it; the other item's "Decline with passkey" button runs its passkey against the decline
-// endpoint, Approvals goes, and Needs you says so.
-async function signs(w: number, h: number) {
+// Needs you, live, in the browser: the item has no form and no button, and one link to its sign page, named by whose message it is; Enter
+// on the item does nothing. Answered elsewhere, it leaves when the page has focus again, and its group says so; ]] then steps from
+// Approvals to the next fold beside it. When the other is answered too, Approvals goes, and Needs you says so.
+async function waits(w: number, h: number) {
   const c = await chrome(chromium, w, h, `chromium-needs-${w}`), { send, value } = c;
   const until = Date.now() + 30_000, wait = async (e: string) => { while (!(await value(e)) && Date.now() < until) await Bun.sleep(100); return !!(await value(e)); };
   const key = async (k: string, code: string, vk: number) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, ...(type === "keyDown" && k.length === 1 ? { text: k } : {}) }); };
   try {
     await send("Page.enable");
     await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/fold/#/needs/approvals/needs-sign-0123456789ab` });
-    const ready = await wait(`document.body?.dataset.ready === "1" && document.querySelector("main h1")?.textContent === "To personal-assistant"`);
-    // the passkey, stubbed: what it was asked for is kept on the page
-    await value(`navigator.credentials.get = async (o) => { window.__asked = [...new Uint8Array(o.publicKey.challenge)].join(",") + " " + o.publicKey.userVerification;
-      const b = (n) => new Uint8Array([n]).buffer; return { id: "cred", rawId: b(9), type: "public-key", response: { clientDataJSON: b(1), authenticatorData: b(2), signature: b(3), userHandle: null } }; }`);
+    const ready = await wait(`document.body?.dataset.ready === "1" && document.querySelector("main h1")?.textContent === "To personal-assistant: Route the plan to the hubs"`);
     const { nodes: ax } = await send("Accessibility.getFullAXTree");
-    const forms = ax.filter((x: any) => !x.ignored && x.role?.value === "form").map((x: any) => x.name?.value);
+    const inMain = await value(`document.querySelectorAll("main form, main button").length`);
+    const links = ax.filter((x: any) => !x.ignored && x.role?.value === "link" && /sign page/.test(x.name?.value)).map((x: any) => x.name.value);
+    const to = await value(`[...document.querySelectorAll('main a[href^="/approve/"]')].map((a) => a.getAttribute("href")).join("|")`);
     // where the zones are: the notices zone's top and height and the fold's top, in CSS px
     const rects = () => value(`JSON.stringify([document.getElementById("notices").getBoundingClientRect(), document.querySelector("main").getBoundingClientRect()].flatMap((r) => [Math.round(r.top), Math.round(r.height)]).slice(0, 3))`);
     const empty = await value(`document.getElementById("notice").textContent`), before = await rects();
-    // the passkey held until released, so the zone can be measured while it says what is being signed
-    await value(`window.__hold = new Promise((r) => { window.__release = r; }); const g = navigator.credentials.get; navigator.credentials.get = async (o) => { await window.__hold; return g(o); }`);
     await value(`document.querySelector("main h1").focus()`);
     await key("Enter", "Enter", 13);
-    const during = (await wait(`document.getElementById("notice").textContent.startsWith("Signing for personal-assistant")`)) ? await rects() : "never said";
-    await value("window.__release()");
-    const approved = await wait(`location.hash === "#/needs/approvals" && document.getElementById("notice").textContent.startsWith("Sent to personal-assistant")`);
-    const asked = await value("window.__asked");
-    const said1 = await value(`document.getElementById("notice").textContent`), after = await rects();
+    const stayed = await value(`location.hash === "#/needs/approvals/needs-sign-0123456789ab" && document.getElementById("notice").textContent === "No notices"`);
+    waiting = waiting.filter((x) => x.id !== "0123456789ab");
+    await value(`window.dispatchEvent(new Event("focus"))`);
+    const left = await wait(`location.hash === "#/needs/approvals" && document.getElementById("notice").textContent === "To personal-assistant: Route the plan to the hubs is no longer waiting for you."`);
+    const after = await rects();
     await value(`document.querySelector("main h1").focus()`);
     await key("]", "BracketRight", 221); await key("]", "BracketRight", 221);
     const stepped = await wait(`location.hash === "#/needs/needs-ask-0"`);
     await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/fold/#/needs/approvals/needs-sign-0a0a0a0a0a0a` });
-    await wait(`document.querySelector("main h1")?.textContent === "To personal-cake-goal"`);
-    await value(`document.querySelector('form[data-call="decline"] button').click()`);
-    const declined = await wait(`location.hash === "#/needs" && document.getElementById("notice").textContent.startsWith("Declined ")`);
+    await wait(`document.querySelector("main h1")?.textContent === "To personal-cake-goal: Land the edge grant"`);
+    waiting = [];
+    await value(`window.dispatchEvent(new Event("focus"))`);
+    const gone = await wait(`location.hash === "#/needs" && document.getElementById("notice").textContent === "To personal-cake-goal: Land the edge grant is no longer waiting for you."`);
     const groups = await value(`[...document.querySelectorAll("ol.rows > li.obj > a")].map((a) => a.textContent).join("|")`);
     const last = await rects();
-    return { ready, forms, approved, asked, said1, stepped, declined, groups, empty, still: [before, during, after, last], err: c.err() };
+    return { ready, inMain, links, to, stayed, left, stepped, gone, groups, empty, still: [before, after, last], err: c.err() };
   } finally { await c.close(); }
 }
 {
-  const r = await signs(390, 844);
-  const ok = r.ready && JSON.stringify(r.forms) === JSON.stringify(["Sign with passkey", "Decline with passkey"]) && r.approved && r.asked === "1,2,3 required"
-    && r.stepped && r.declined && !r.groups.includes("Approvals") && waiting.length === 0
-    && r.empty === "No notices" && r.still.every((x: string) => x === r.still[0])
-    && JSON.stringify(seen) === JSON.stringify(["GET /approve/v1/challenge/0123456789ab", "POST /approve/v1/assertion/0123456789ab application/json", "GET /approve/v1/decline/0a0a0a0a0a0a", "POST /approve/v1/decline/0a0a0a0a0a0a application/json"]);
-  console.log(`${ok ? "ok  " : "FAIL"} 390x844 Needs you: forms ${JSON.stringify(r.forms)}, approved by Enter ${r.approved} (passkey asked ${JSON.stringify(r.asked)}, said ${JSON.stringify(r.said1)}), ]] ${r.stepped}, declined ${r.declined}, rows ${JSON.stringify(r.groups)}, zones [notices top, height; fold top] before/during/after/last ${JSON.stringify(r.still)}, calls ${JSON.stringify(seen)}`);
+  const r = await waits(390, 844);
+  const ok = r.ready && r.inMain === 0 && JSON.stringify(r.links) === JSON.stringify(["Open the sign page: message to personal-assistant: Route the plan to the hubs"]) && r.to === "/approve/0123456789ab"
+    && r.stayed && r.left && r.stepped && r.gone && !r.groups.includes("Approvals")
+    && r.empty === "No notices" && r.still.every((x: string) => x === r.still[0]) && seen.length === 0;
+  console.log(`${ok ? "ok  " : "FAIL"} 390x844 Needs you: forms and buttons ${r.inMain}, links ${JSON.stringify(r.links)} to ${JSON.stringify(r.to)}, Enter does nothing ${r.stayed}, answered elsewhere it leaves ${r.left}, ]] ${r.stepped}, the last leaves ${r.gone}, rows ${JSON.stringify(r.groups)}, zones [notices top, height; fold top] before/after/last ${JSON.stringify(r.still)}, calls ${JSON.stringify(seen)}`);
   if (!ok) { failed++; console.log(r.err.slice(-2000)); }
 }
 server.stop(true);

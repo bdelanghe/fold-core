@@ -1,78 +1,76 @@
-// When an item is signed here and when it is signed on chitin-approve's own page: sign.js's rule on goldens/needs/whole.json (the cases
-// tests/needs.rs holds src/needs.rs to), and what the page says and links. No module of the core is needed: `bun test ./viewer/sign.test.ts`.
+// What waits for a signature is read here and answered on its own page: the page asks no passkey, and an item that no longer waits keeps
+// no link. index.html's own code, run against a stub page. No module of the core is needed: `bun test ./viewer/sign.test.ts`.
 
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import * as signing from "./sign.js";
+import * as script from "./sign.js";
 
-const { sign } = signing;
-const file = (...p: string[]) => readFileSync(join(import.meta.dir, ...p), "utf8");
-const cases: { what: string; to: string; text: string; whole: boolean }[] = JSON.parse(file("..", "goldens", "needs", "whole.json"));
-const id = "0123456789ab", page = `/approve/${id}`, FOLLOWS = "A link to the sign page follows.";
+const file = (name: string) => readFileSync(join(import.meta.dir, name), "utf8");
+const html = file("index.html");
+const cut = (from: string, to: string) => {
+  const a = html.indexOf(from), b = html.indexOf(to, a);
+  if (a < 0 || b < 0) throw new Error(from);
+  return html.slice(a, b + to.length);
+};
 
-/** A gateway that answers every request alike, and a passkey that is refused; both record that they were asked. */
-function asked(status: number, answer: unknown) {
-  const calls: string[] = [];
-  return { calls, wait: async () => {}, say: () => {},
-    fetch: (async (url: string) => { calls.push(url); return new Response(JSON.stringify(answer), { status }); }) as unknown as typeof fetch,
-    credentials: { get: async () => { calls.push("passkey"); throw new Error("no passkey"); } } };
-}
-
-for (const c of cases) {
-  test(`whole: ${c.what}: ${c.whole ? "signed here" : "signed on the sign page"}`, async () => {
-    for (const verdict of ["approve", "decline"]) {
-      const g = asked(200, { ok: true, verdict, intent: { id, to: c.to, text: c.text, text_hash: "deadbeefcafe" }, publicKey: { challenge: "AQID", rpId: "x.test" } });
-      const r = await sign(id, verdict, { to: c.to, text: c.text }, g), not = verdict === "decline" ? "Not declined" : "Not signed";
-      if (c.whole) {
-        expect(g.calls.at(-1)).toBe("passkey");
-        expect(r).toEqual({ ok: false, said: `${not}: no passkey.` });
-      } else {
-        expect(g.calls).toEqual([]); // nothing is asked of the gateway or of the passkey
-        expect(r).toEqual({ ok: false, said: `${not}: this page can't show all of it exactly. ${FOLLOWS}`, page });
-      }
-    }
-  });
-}
-
-test("a refused challenge is said once, in its own words, with the sign page, and is not asked again", async () => {
-  const shown = { to: "personal-assistant", text: "Route the plan." };
-  for (const reason of ["this intent has a long text", `This intent has a long text: read and approve it at /approve/${id}.`]) {
-    // an address in the answer is not used: the link is made from the intent's id
-    const g = asked(409, { ok: false, reason, page: "https://elsewhere.test/" });
-    expect(await sign(id, "approve", shown, g)).toEqual({ ok: false, said: `Not signed: ${reason.replace(/\.$/, "")}. ${FOLLOWS}`, page });
-    expect(g.calls).toEqual([`/approve/v1/challenge/${id}`]);
+test("the viewer signs nothing: no passkey is asked for and no signing address is named", () => {
+  for (const f of ["index.html", "sign.js", "fold-dom.js", "view.js", "sw.js"]) {
+    expect(file(f)).not.toContain("navigator.credentials");
+    expect(file(f)).not.toContain("/approve/v1");
   }
+  expect(Object.keys(script).sort()).toEqual(["dec", "enc", "notifyHere", "notifyRefresh", "readNeeds", "why"]);
 });
 
-test("page: the notice's link is there with its notice, stays while the notice does, and goes with it", () => {
-  const html = file("index.html"), a = html.indexOf("let said_ = null;"), code = html.slice(a, html.indexOf("\n}\n", a) + 3);
-  expect(html).toContain('<p id="notice" role="status">No notices</p><a id="sign-page" hidden>Open the sign page</a></aside>');
-  expect(html).toContain("tell(r.said, r.page)");
-  const els: Record<string, any> = {}, document = { getElementById: (k: string) => (els[k] ??= { textContent: "", hidden: true }) };
-  const v = new Function("document", `const kept = null, failed = false; ${code}; return { say, again: () => say(said_, page_) };`)(document);
-  v.say("Not signed: x.", page);
-  v.again(); // as stale() does on each read
-  expect([els.notice.textContent, els["sign-page"].hidden, els["sign-page"].href]).toEqual(["Not signed: x.", false, page]);
-  v.say(null);
-  expect([els.notice.textContent, els["sign-page"].hidden]).toEqual(["No notices", true]);
+/** index.html's redraw at `hash`, over folds with these ids: where it went, what it will say there, and whether it drew in place. */
+function redrawn(hash: string, ids: string[], { error = null as string | null, title = "To a-seat" as string | null, kind = "" } = {}) {
+  const location = { hash }, at = { drew: 0 };
+  const told = new Function("location", "nodes", "at", "title", "error", "kind", `
+    const rot = { kind }, needsUrl = "needs.json", live = error ? { error } : { needs: {} }, node = title ? { title } : undefined;
+    const pathOf = (h) => h.replace(/^#\\/?/, "").split("/").filter(Boolean), docId = (p) => (p.length ? p.join("~") : "root"), href = (p) => "#/" + p.join("/");
+    const render = () => { at.drew++; };
+    let told = null;
+    ${cut("function redraw()", "\n}\n")}
+    redraw();
+    return told;`)(location, new Map(ids.map((i) => [i, {}])), at, title, error, kind);
+  return [location.hash, told, at.drew];
+}
+const ITEM = "#/needs/approvals/needs-sign-0123456789ab";
+
+test("page: an item that no longer waits takes you to the nearest fold still there, and says so", () => {
+  const gone = "To a-seat is no longer waiting for you.";
+  expect(redrawn(ITEM, ["root", "needs", "needs~approvals"])).toEqual(["#/needs/approvals", gone, 0]);
+  expect(redrawn(ITEM, ["root", "needs"])).toEqual(["#/needs", gone, 0]);
+  expect(redrawn(ITEM, ["root"])).toEqual(["#/", gone, 0]);
 });
 
-test("page: Enter runs an item's Approve, and never a Decline that comes first", () => {
-  const html = file("index.html"), a = html.indexOf('addEventListener("keydown"'), code = html.slice(a, html.indexOf("\n});\n", a) + 5);
-  const pressed = (call: string) => {
-    let press: any, ran: string[] = [];
-    const form = { dataset: { call }, requestSubmit: () => ran.push(call) };
-    const document = { querySelector: (s: string) => (s === "main form.act" ? form : null), body: { classList: { add: () => {} } } };
-    new Function("addEventListener", "document", `const rot = {}, rotorKey = () => null, here = () => ({}), location = { hash: "#/a" }, node = { kids: [] }, cur = 0,
-      pathOf = () => ["a"], modeOf = () => "folds"; let reread = false, keyAt = {}; ${code}`)((_: string, f: any) => { press = f; }, document);
-    press({ key: "Enter", target: { tagName: "H1" }, preventDefault: () => {} });
-    return ran;
-  };
-  expect(pressed("approve")).toEqual(["approve"]);
-  expect(pressed("decline")).toEqual([]);
+test("page: anything else is drawn in place; a list that could not be read is not said to be an answer", () => {
+  expect(redrawn(ITEM, ["root", "needs", "needs~approvals", "needs~approvals~needs-sign-0123456789ab"])).toEqual([ITEM, null, 1]);
+  expect(redrawn("#/agents/gone", ["root", "agents"])).toEqual(["#/agents/gone", null, 1]);
+  expect(redrawn(ITEM, ["root", "needs"], { kind: "links" })).toEqual([ITEM, null, 1]); // in the rotor
+  expect(redrawn(ITEM, ["root", "needs"], { title: null })).toEqual([ITEM, null, 1]); // an address that never named a fold
+  expect(redrawn(ITEM, ["root", "needs", "needs~approvals"], { error: "403" })).toEqual(["#/needs/approvals", null, 0]);
 });
 
-test("page: an item with a verdict to give shows its line breaks and spaces as they are", () => {
-  expect(file("fold.css")).toMatch(/main:has\(form\[data-intent\]\) ol\.rows li\.prop>span\{[^}]*white-space:pre-wrap/);
+test("page: coming back to it reads what waits again, and draws what changed", async () => {
+  const on: Record<string, () => void> = {}, did: string[] = [];
+  const code = cut("const cameBack = ", "\n") + cut('addEventListener("focus", cameBack)', "\n") + cut('document.addEventListener("visibilitychange"', "\n");
+  const document = { hidden: true, addEventListener: (k: string, f: () => void) => { on[k] = f; } };
+  let changed = true;
+  new Function("addEventListener", "document", "load", "redraw", `const folds = null, refs = null, needsUrl = "needs.json"; ${code}`)(
+    (k: string, f: () => void) => { on[k] = f; }, document, async () => { did.push("read"); return changed; }, () => did.push("drawn"));
+  on.visibilitychange();
+  await Bun.sleep(0);
+  expect(did).toEqual([]);
+  on.focus();
+  await Bun.sleep(0);
+  expect(did).toEqual(["read", "drawn"]);
+  document.hidden = false; changed = false;
+  on.visibilitychange();
+  await Bun.sleep(0);
+  expect(did).toEqual(["read", "drawn", "read"]);
+});
+
+test("page: an item that waits for a signature shows its line breaks and spaces as they are", () => {
+  expect(file("fold.css")).toMatch(/main:has\(li\.prop a\[href\^="\/approve\/"\]\) ol\.rows li\.prop>span\{[^}]*white-space:pre-wrap/);
 });

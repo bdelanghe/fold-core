@@ -1,5 +1,5 @@
 //! Needs you, live (src/needs.rs, BRIEF-stint-2026-11-02-approve-into-fold): the overlay a document gets from `needs.json`, the
-//! folds and forms a live item becomes (two passkey verdicts, BRIEF addendum 1), and `fold serve`'s `needs.json` with every refusal, held in
+//! fold a live item becomes (its words and the link to its sign page), and `fold serve`'s `needs.json` with every refusal, held in
 //! goldens/needs/overlay.json and goldens/needs/serve.json. `FOLD_BLESS=1 cargo test --test needs` writes them.
 
 use std::fs;
@@ -73,7 +73,7 @@ fn the_overlay_puts_the_live_list_first_and_nothing_else() {
             json!({ "root": page(), "needs": answered, "now": NOW_MS }),
         ),
         (
-            "the read failed: Approvals says why and offers nothing to sign",
+            "the read failed: Approvals says so and links nothing",
             json!({ "root": page(), "error": "403 not who this server acts for", "now": NOW_MS }),
         ),
         ("no read and no reason: the same, never the producer's list", json!({ "root": page(), "now": NOW_MS })),
@@ -104,38 +104,10 @@ fn the_overlay_puts_the_live_list_first_and_nothing_else() {
     bless_or_hold("overlay.json", &Value::Array(got));
 }
 
-/// goldens/needs/whole.json, by hand (viewer/sign.test.ts holds sign.js to the same cases): an item its fold shows whole has its two
-/// forms and shows its text to the letter; any other has no form, one sentence and the link to its sign page.
+/// The live document folded: Needs you › Approvals › the item, at the producer's id, with its words, no form, and one link, to its
+/// sign page, named by whose message it is.
 #[test]
-fn an_item_is_signed_here_only_when_its_fold_shows_all_of_it() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("goldens/needs/whole.json");
-    let cases: Vec<Value> = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
-    for c in cases {
-        let what = c["what"].as_str().unwrap();
-        let waiting = json!([{ "id": ID, "as": "bobby", "to": c["to"], "text": c["text"], "declined": false, "expired": false }]);
-        let root = overlay(json!({ "root": page(), "needs": { "as": "bobby", "waiting": waiting }, "now": NOW_MS }));
-        let folds: Value =
-            serde_json::from_str(&fold_core::wasm::fold_text(&json!({ "root": root, "opts": { "localTimeZone": "UTC" } }).to_string()))
-                .unwrap();
-        let node = folds.as_array().unwrap().iter().find(|p| p[0] == "needs~approvals~needs-sign-0123456789ab").unwrap()[1].clone();
-        let at = ["needs", "approvals", "needs-sign-0123456789ab"];
-        let tree = fold_core::wasm::ax_text(
-            &json!({ "node": node, "path": at, "mode": "folds", "href": "viewer", "localTimeZone": "UTC" }).to_string(),
-        );
-        let whole = c["whole"] == json!(true);
-        assert_eq!(tree.matches("\"role\":\"form\"").count(), if whole { 2 } else { 0 }, "{what}: {tree}");
-        assert_eq!(tree.contains(&format!("\"href\":\"/approve/{ID}\"")), !whole, "{what}: {tree}");
-        assert_eq!(tree.contains(fold_core::needs::ELSEWHERE.0), !whole, "{what}: {tree}");
-        if whole {
-            assert!(node["text"].as_array().unwrap().contains(&c["text"]), "{what}: {node}");
-            assert_eq!(node["title"], json!(format!("To {}", c["to"].as_str().unwrap())), "{what}");
-        }
-    }
-}
-
-/// The live document folded: Needs you › Approvals › the item, at the producer's id, with its two forms, each naming the intent.
-#[test]
-fn a_live_item_is_a_fold_with_two_passkey_verdicts() {
+fn a_live_item_is_a_fold_with_one_link_to_its_sign_page() {
     let root = overlay(json!({ "root": page(), "needs": { "as": "bobby", "waiting": pending() }, "now": NOW_MS }));
     let folds: Value =
         serde_json::from_str(&fold_core::wasm::fold_text(&json!({ "root": root, "opts": { "localTimeZone": "UTC" } }).to_string()))
@@ -150,42 +122,78 @@ fn a_live_item_is_a_fold_with_two_passkey_verdicts() {
         &json!({ "node": node, "path": path, "mode": "folds", "href": "viewer", "localTimeZone": "UTC" }).to_string(),
     ))
     .unwrap();
-    let row = tree["children"].as_array().unwrap().iter().find(|c| c["role"] == "list").unwrap()["children"]
+    let rows = tree["children"].as_array().unwrap().iter().find(|c| c["role"] == "list").unwrap()["children"].as_array().unwrap().clone();
+    let links: Vec<&Value> =
+        rows.iter().flat_map(|r| r["children"].as_array().into_iter().flatten()).filter(|c| c["role"] == "link").collect();
+    assert_eq!(
+        links,
+        [&json!({ "role": "link", "name": "Open the sign page: message to personal-assistant: Route the plan to the hubs", "href": format!("/approve/{ID}") })],
+        "{tree}"
+    );
+    let said = tree.to_string();
+    assert!(said.contains("Route the plan to the hubs.") && said.contains(fold_core::needs::ON_SIGN_PAGE), "{said}");
+    assert!(said.contains("This page may not show all of it."), "{said}");
+    let html: Value = serde_json::from_str(&fold_core::wasm::html_text(&tree.to_string())).unwrap();
+    let html = html["html"].as_str().unwrap();
+    assert!(!html.contains("<form") && !html.contains("<button"), "{html}");
+}
+
+/// Messages to one recipient: each fold's title and each link's name has its message's first words, never all of a long one and no
+/// long id, and is numbered where the words are the same. A notification still names the recipient only.
+#[test]
+fn items_to_one_recipient_are_told_apart() {
+    let sha = "0123456789abcdef0123456789abcdef01234567";
+    let said = [
+        "Merge the plan.".to_string(),
+        "Read the plan aloud to every hub before the end of the day.".to_string(),
+        "Merge the plan.".to_string(),
+        format!("Merge {sha} now"),
+        "Merge home#12".to_string(),
+        "Route\u{200b} the\nplan;".to_string(),
+        sha.to_string(),
+    ];
+    let waiting: Vec<Value> = said
+        .iter()
+        .enumerate()
+        .map(|(i, t)| json!({ "id": format!("{i:012x}"), "as": "bobby", "to": "seat-a", "text": t, "declined": false, "expired": false }))
+        .collect();
+    let root = overlay(json!({ "root": page(), "needs": { "as": "bobby", "waiting": waiting }, "now": NOW_MS }));
+    let links: Vec<&str> = root["sections"][0]["groups"][0]["items"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|r| r["cls"] == "prop act")
-        .unwrap()
-        .clone();
-    assert_eq!(
-        row["children"],
-        json!([
-            { "role": "form", "name": "Sign with passkey", "cls": "act", "method": "get", "action": "", "intent": ID, "call": "approve",
-              "children": [{ "role": "button", "name": "Sign with passkey", "cls": "act" }] },
-            { "role": "form", "name": "Decline with passkey", "cls": "act", "method": "get", "action": "", "intent": ID, "call": "decline",
-              "children": [{ "role": "button", "name": "Decline with passkey", "cls": "act" }] },
-            { "role": "status", "cls": "result", "id": "did" }
-        ])
-    );
-    let html: Value = serde_json::from_str(&fold_core::wasm::html_text(&tree.to_string())).unwrap();
-    let html = html["html"].as_str().unwrap();
-    assert!(html.contains(&format!("<form class=\"act\" aria-label=\"Sign with passkey\" method=\"get\" action=\"\" data-intent=\"{ID}\" data-call=\"approve\">")), "{html}");
-    assert!(
-        html.contains(&format!(
-            "aria-label=\"Decline with passkey\" method=\"get\" action=\"\" data-intent=\"{ID}\" data-call=\"decline\">"
-        )),
-        "{html}"
-    );
+        .map(|i| i["link"]["label"].as_str().unwrap().strip_prefix("Open the sign page: message to ").unwrap())
+        .collect();
+    let want = [
+        "seat-a: Merge the plan",
+        "seat-a: Read the plan aloud to every hub before…",
+        "seat-a: Merge the plan (2)",
+        "seat-a: Merge now…",
+        "seat-a: Merge home#12.",
+        "seat-a: Route the plan",
+        "seat-a",
+    ];
+    assert_eq!(links, want);
+    let folds: Value =
+        serde_json::from_str(&fold_core::wasm::fold_text(&json!({ "root": root, "opts": { "localTimeZone": "UTC" } }).to_string()))
+            .unwrap();
+    for (i, name) in want.iter().enumerate() {
+        // the later ones are under "More in Approvals"
+        let key = format!("~needs-sign-{i:012x}");
+        let node = &folds.as_array().unwrap().iter().find(|p| p[0].as_str().unwrap().ends_with(&key)).unwrap()[1];
+        assert_eq!(node["title"], format!("To {name}"));
+    }
+    assert_eq!(fold_core::needs::notice(&waiting[1], HOST, "/fold").unwrap().0, "To seat-a");
 }
 
-/// `basis --needs` reads the same folds at the same paths: `Needs you/Approvals/<item>` by title or by id, and its text names the
-/// two acts (goldens/needs/basis.txt).
+/// `basis --needs` reads the same folds at the same paths: `Needs you/Approvals/<item>` by title or by id, and its text ends with the
+/// link to its sign page (goldens/needs/basis.txt).
 #[test]
 fn basis_reads_the_live_document_at_the_viewers_paths() {
     let root = overlay(json!({ "root": page(), "needs": { "as": "bobby", "waiting": pending() }, "now": NOW_MS }));
     let d = fold_core::basis::Doc::new(&root, Some("UTC".into())).unwrap();
     let by_id = d.resolve("needs/approvals/needs-sign-0123456789ab").unwrap();
-    assert_eq!(d.resolve("Needs you/Approvals/To personal-assistant").unwrap(), by_id);
+    assert_eq!(d.resolve("Needs you/Approvals/To personal-assistant: Route the plan to the hubs").unwrap(), by_id);
     let text = [d.resolve("needs").unwrap(), d.resolve("needs/approvals").unwrap(), by_id]
         .iter()
         .map(|p| d.text(p))
@@ -199,31 +207,6 @@ fn basis_reads_the_live_document_at_the_viewers_paths() {
         text == fs::read_to_string(&path).unwrap_or_default(),
         "goldens/needs/basis.txt is stale (FOLD_BLESS=1 cargo test --test needs)"
     );
-}
-
-/// No other act names an intent, and each verdict names only its own endpoints: endpoints from anywhere but the intent's own id,
-/// an id chitin would not make, another cap, or one verdict's endpoints under the other's call (an approve dressed as a decline).
-#[test]
-fn only_an_intents_own_endpoints_name_it() {
-    let of = |a: Value| fold_core::needs::intent_of(&a).map(|(i, c)| format!("{i} {c}"));
-    let pk = |call: &str, c: &str, a: &str| json!({ "cap": "webauthn", "call": call, "args": { "challenge": c, "assertion": a } });
-    let (ac, aa) = (format!("/approve/v1/challenge/{ID}"), format!("/approve/v1/assertion/{ID}"));
-    let dc = format!("/approve/v1/decline/{ID}");
-    assert_eq!(of(pk("approve", &ac, &aa)), Some(format!("{ID} approve")));
-    assert_eq!(of(pk("decline", &dc, &dc)), Some(format!("{ID} decline")));
-    assert_eq!(
-        of(json!({ "cap": "approve", "call": "sign", "args": { "challenge": ac, "assertion": aa } })),
-        Some(format!("{ID} approve"))
-    );
-    assert_eq!(of(pk("decline", &ac, &aa)), None, "an approve's endpoints under decline");
-    assert_eq!(of(pk("approve", &dc, &dc)), None, "a decline's endpoints under approve");
-    assert_eq!(of(pk("approve", &format!("https://evil.example{ac}"), &aa)), None);
-    assert_eq!(of(pk("approve", &ac, "/approve/v1/assertion/bbbbbbbbbbbb")), None);
-    assert_eq!(of(pk("approve", "/approve/v1/challenge/../x", "/approve/v1/assertion/../x")), None);
-    assert_eq!(of(pk("approve", "/approve/v1/challenge/a", "/approve/v1/assertion/a")), None);
-    assert_eq!(of(pk("ack", &ac, &aa)), None);
-    assert_eq!(of(json!({ "cap": "chitin", "call": "decline", "args": { "challenge": dc, "assertion": dc } })), None);
-    assert_eq!(of(json!({ "cap": "intent", "call": "decline", "args": { "intent": ID } })), None, "no unsigned decline");
 }
 
 /// The actor the serve goldens give the server: chitin's pending list (or a failure), each read recorded.

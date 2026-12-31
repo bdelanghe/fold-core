@@ -4,19 +4,14 @@
 //! folds it in the browser, and `basis` (`--needs <file>`) read the same folds at the same paths: `Needs you/Approvals/<item>`.
 //!
 //! - **Waiting:** each intent `chitin pending --as <title> --json` lists that is queued as the title, neither declined nor expired,
-//!   with a 12-hex id (chitin's pending.ts `ID`), a recipient and its text ([`waiting`]). The text shown here is for reading it;
-//!   what is signed is shown again from chitin-approve's own challenge, the answer the passkey signs (viewer/sign.js).
-//! - **An item** is sign.ts's (home programs/fleet-map), so its fold has the producer's id (`needs/sign-<id>`), with two acts, both
-//!   the passkey (`webauthn`), each a verdict on the item (BRIEF addendum 1, Bobby: "we should add a decline with passkey in the
-//!   approval flow"): Approve (`approve`, the item's first act: Enter and the rotor's first action run it) and Decline (`decline`,
-//!   its second). chitin-approve binds each assertion to its verdict and the item's h, so one can't be replayed as the other. Both
-//!   are named by the intent alone ([`intent_of`]); the endpoints are built from that id, never read from a document.
-//! - **An item its fold can't show whole** ([`shown_whole`]) has no acts: a line of it names a long text (`blob:`), or some character of
-//!   it would be dropped or drawn as nothing. It says so and links to chitin-approve's own page for it ([`sign_page`]), where all of it
-//!   is read and either verdict given. viewer/sign.js `shownWhole` is the same rule, held before a challenge is asked for.
+//!   with a 12-hex id (chitin's pending.ts `ID`), a recipient and its text ([`waiting`]).
+//! - **An item** is sign.ts's (home programs/fleet-map), so its fold has the producer's id (`needs/sign-<id>`): its words, and one
+//!   link to chitin-approve's own page for it ([`sign_page`]), where all of it is read and approved or declined. It has no acts:
+//!   nothing is signed here. Its title and the link's name say whose message it is and how it begins ([`names`]). The path is built from the intent's id, never
+//!   read from a document.
 //! - **The overlay** takes the producer's sign items out of the Needs-you section and puts the live ones first, in a titled group,
 //!   "Approvals" (a fold of its own: its heading is the rotor's group heading, `]]`/`[[` step to it). When the live read failed, the
-//!   group says why and holds nothing to sign, so a stale page never offers a signature. The other items stay where the producer
+//!   group says so and lists nothing, so a stale page never links an item that may be done. The other items stay where the producer
 //!   put them: no group is invented from an id's prefix.
 //! - **Notifications** (BRIEF addendum 2, Bobby: "can this page have notifications"): when `fold serve` sends them (its answer's
 //!   `push: true`), Needs you itself gets two acts, "Notify me on this device" and "Stop notifying this device" (`push`/`subscribe`,
@@ -28,7 +23,7 @@ use serde_json::{json, Map, Value};
 pub const SECTION: &str = "needs";
 
 /// What Approvals says when the live read failed. Why it failed is a notice, the viewer's to say in its notices zone.
-pub const UNREAD: &str = "Nothing can be signed from here right now.";
+pub const UNREAD: &str = "What waits for you can't be listed right now.";
 
 /// The live group's title.
 pub const APPROVALS: &str = "Approvals";
@@ -41,75 +36,80 @@ pub fn intent_ok(id: &str) -> bool {
     id.len() == 12 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// chitin-approve's endpoints for one verdict on one intent: the challenge (GET) and where its assertion is posted. Approve is its
-/// PROTOCOL.md's `/approve/v1/challenge/<id>` and `…/assertion/<id>`; decline is addendum 1's `/approve/v1/decline/<id>`, "the same
-/// challenge/assertion flow", so GET for its challenge and POST for its assertion at the one path. viewer/sign.js `ENDPOINTS` is
-/// the same table.
-pub fn endpoints(id: &str, verdict: &str) -> Option<(String, String)> {
-    match verdict {
-        "approve" => Some((format!("/approve/v1/challenge/{id}"), format!("/approve/v1/assertion/{id}"))),
-        "decline" => Some((format!("/approve/v1/decline/{id}"), format!("/approve/v1/decline/{id}"))),
-        _ => None,
-    }
-}
-
-/// chitin-approve's own page for one intent. viewer/sign.js `signPage` is the same path.
+/// chitin-approve's own page for one intent.
 pub fn sign_page(id: &str) -> String {
     format!("/approve/{id}")
 }
 
-/// What an item its fold can't show whole says to do, and what its link to [`sign_page`] is called.
-pub const ELSEWHERE: (&str, &str) =
-    ("Read it on the sign page, then approve or decline it there. This page can't show all of it exactly.", "Open the sign page");
+/// What an item says to do.
+pub const ON_SIGN_PAGE: &str = "Read it on the sign page, then approve or decline it there. This page may not show all of it.";
 
-/// Characters drawn as nothing, besides controls: soft hyphen, joiners, fillers, zero-width and bidi marks, variation selectors, tags.
-/// The list chitin-approve's page goes by; viewer/sign.js `UNSEEN` is the same one.
-const UNSEEN: [(char, char); 18] = [
-    ('\u{ad}', '\u{ad}'),
-    ('\u{34f}', '\u{34f}'),
-    ('\u{61c}', '\u{61c}'),
-    ('\u{115f}', '\u{1160}'),
-    ('\u{17b4}', '\u{17b5}'),
-    ('\u{180b}', '\u{180f}'),
-    ('\u{200b}', '\u{200f}'),
-    ('\u{202a}', '\u{202e}'),
-    ('\u{2060}', '\u{206f}'),
-    ('\u{2800}', '\u{2800}'),
-    ('\u{3164}', '\u{3164}'),
-    ('\u{fe00}', '\u{fe0f}'),
-    ('\u{feff}', '\u{feff}'),
-    ('\u{ffa0}', '\u{ffa0}'),
-    ('\u{fff9}', '\u{fffb}'),
-    ('\u{1bca0}', '\u{1bca3}'),
-    ('\u{1d173}', '\u{1d17a}'),
-    ('\u{e0000}', '\u{e01ef}'),
-];
+/// The most characters of a message an item's name has.
+const OPENING: usize = 40;
 
-/// Whether an item's fold shows every character of `to` and `text`, and they are all there is to read. Not when a line names a long
-/// text (`blob:`), nor with a character that is not seen, a space other than U+0020, a space or line break at an end (the fold trims
-/// it) or a space before a line break, nor when the fold leaves the text or the recipient out (a text that is the item's own title; a
-/// recipient that reads as a reference, `x#12`). Cases: goldens/needs/whole.json.
-pub fn shown_whole(to: &str, text: &str) -> bool {
-    let seen =
-        |c: char| c == ' ' || !(c.is_control() || c.is_whitespace() || UNSEEN.iter().any(|&(from, last)| (from..=last).contains(&c)));
-    let names_long = |line: &str| {
-        let line = line.trim_start_matches(' ');
-        line.get(..4).is_some_and(|w| w.eq_ignore_ascii_case("blob")) && line[4..].trim_start_matches(' ').starts_with(':')
+/// A message's first words, for its item's name: whole words up to [`OPENING`] characters, with `…` when any are left out. A word
+/// with a long id in it (12 or more letters and digits in a row) is left out: read aloud it tells nothing. So is a character that is
+/// drawn as nothing. Empty when no word is left.
+fn opening(said: &str) -> String {
+    let drawn = |c: &char| {
+        !c.is_control() && !matches!(*c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
     };
-    !to.is_empty()
-        && !to.contains('#')
-        && to == to.trim()
-        && to.chars().all(seen)
-        && !text.is_empty()
-        && text == text.trim()
-        && !text.contains(" \n")
-        && text.chars().all(|c| c == '\n' || seen(c))
-        && !text.split('\n').any(names_long)
-        && crate::js::strip_quotes(text) != format!("To {to}")
+    let long_id = |w: &str| {
+        w.split(|c: char| !c.is_ascii_alphanumeric()).any(|p| p.len() >= 12 && p.bytes().any(|b| b.is_ascii_digit()))
+    };
+    let (mut out, mut cut) = (String::new(), false);
+    for word in said.split_whitespace() {
+        let word: String = word.chars().filter(drawn).collect();
+        if word.is_empty() {
+            continue;
+        }
+        if long_id(&word) {
+            cut = true;
+            continue;
+        }
+        if !out.is_empty() {
+            if out.chars().count() + 1 + word.chars().count() > OPENING {
+                cut = true;
+                break;
+            }
+            out.push(' ');
+        }
+        out.extend(word.chars().take(OPENING));
+        cut |= word.chars().count() > OPENING;
+    }
+    let mut out = out.trim_end_matches(['.', ',', ';', ':']).to_string();
+    if !out.is_empty() && cut {
+        out.push('…');
+    } else if crate::is_ref(&out) {
+        // a name that ends in a bare `#12` is taken for a reference, and the item's text for its title (lib.rs `label`)
+        out.push('.');
+    }
+    out
 }
 
-/// The two verdicts a Needs-you item takes, in its acts' order: Enter runs the first.
-pub const VERDICTS: [(&str, &str); 2] = [("approve", "Sign with passkey"), ("decline", "Decline with passkey")];
+/// What each waiting intent is called: its recipient, then its message's [`opening`], so two messages to one recipient are told
+/// apart. Two that would still have one name are numbered from the second: `(2)`.
+fn names(waiting: &[Value]) -> Vec<String> {
+    let mut seen: Vec<String> = vec![];
+    waiting
+        .iter()
+        .map(|w| {
+            let (to, said) = (text(w, "to").unwrap_or(""), opening(text(w, "text").unwrap_or("")));
+            let name = if said.is_empty() { to.to_string() } else { format!("{to}: {said}") };
+            seen.push(name.clone());
+            match seen.iter().filter(|s| **s == name).count() {
+                1 => name,
+                n => format!("{name} ({n})"),
+            }
+        })
+        .collect()
+}
+
+/// The name of an item's link to [`sign_page`]: the same words for every item, then which message it is ([`names`]), so links read
+/// in a list (a rotor's) are told apart.
+fn sign_label(name: &str) -> String {
+    format!("Open the sign page: message to {name}")
+}
 
 fn text<'a>(o: &'a Value, k: &str) -> Option<&'a str> {
     o.get(k).and_then(Value::as_str)
@@ -152,56 +152,27 @@ fn iso_ms(ms: i64) -> Option<String> {
     chrono::DateTime::from_timestamp_millis(ms).map(|t| t.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
 }
 
-/// One waiting intent as a Needs-you item, sign.ts's shape, at `now_ms`.
-pub fn item(w: &Value, now_ms: i64) -> Value {
+/// One waiting intent as a Needs-you item called `name` ([`names`]), sign.ts's shape, at `now_ms`.
+fn item(w: &Value, name: &str, now_ms: i64) -> Value {
     let id = text(w, "id").unwrap_or("");
     let by = text(w, "queued_by").unwrap_or("an unknown seat");
     let hash = text(w, "text_hash").map(|h| format!(", text hash {h}")).unwrap_or_default();
     let mut m = Map::new();
     m.insert("id".into(), format!("{ITEM}{id}").into());
-    m.insert("name".into(), format!("To {}", text(w, "to").unwrap_or("")).into());
+    m.insert("name".into(), format!("To {name}").into());
     m.insert("nameKind".into(), "agent".into());
     m.insert("text".into(), text(w, "text").unwrap_or("").into());
     m.insert("quoted".into(), true.into());
     m.insert("why".into(), format!("Waits for your signature. Queued by {by}; intent {id}{hash}.").into());
-    let whole = shown_whole(text(w, "to").unwrap_or(""), text(w, "text").unwrap_or(""));
-    m.insert("action".into(), if whole { "Approve or decline it with your passkey." } else { ELSEWHERE.0 }.into());
+    m.insert("action".into(), ON_SIGN_PAGE.into());
     // when it was queued: chitin's own time, so the item reads the same on every read; else its age at `now_ms`, as sign.ts
     let queued =
         text(w, "created_at").and_then(|c| chrono::DateTime::parse_from_rfc3339(c).ok()).and_then(|t| iso_ms(t.timestamp_millis()));
     if let Some(at) = queued.or_else(|| w.get("age_s").and_then(Value::as_f64).and_then(|s| iso_ms(now_ms - (s * 1000.0).round() as i64))) {
         m.insert("at".into(), at.into());
     }
-    if !whole {
-        m.insert("link".into(), json!({ "href": sign_page(id), "label": ELSEWHERE.1 }));
-        return Value::Object(m);
-    }
-    let act = |(verdict, label): (&str, &str)| {
-        let (c, a) = endpoints(id, verdict).unwrap_or_default();
-        json!({ "cap": "webauthn", "call": verdict, "label": label, "args": { "challenge": c, "assertion": a } })
-    };
-    m.insert("act".into(), act(VERDICTS[0]));
-    m.insert("acts".into(), json!([act(VERDICTS[1])]));
+    m.insert("link".into(), json!({ "href": sign_page(id), "label": sign_label(name) }));
     Value::Object(m)
-}
-
-/// The intent an act is on, and its verdict, when it is one this module makes: the passkey (`webauthn`, or `approve` as sign.ts's
-/// older cap) whose call is a verdict ([`VERDICTS`]; an `approve` cap's call may be `sign`) and whose args are exactly that
-/// verdict's two endpoints for one intent. None for anything else, so no other act's args can point the ceremony anywhere.
-pub fn intent_of(act: &Value) -> Option<(String, &'static str)> {
-    let cap = text(act, "cap")?.trim();
-    if cap != "webauthn" && cap != "approve" {
-        return None;
-    }
-    let verdict = match text(act, "call").map(str::trim) {
-        Some("decline") => "decline",
-        Some("approve") | Some("sign") => "approve",
-        _ => return None,
-    };
-    let args = act.get("args")?;
-    let c = text(args, "challenge")?;
-    let id = c.rsplit('/').next().filter(|i| intent_ok(i))?;
-    (endpoints(id, verdict)? == (c.to_string(), text(args, "assertion")?.to_string())).then(|| (id.to_string(), verdict))
 }
 
 /// What the live read gave: the waiting intents, or why there are none to show.
@@ -247,7 +218,10 @@ pub fn overlay_with(root: &Value, live: Live, now_ms: i64, push: bool) -> Value 
     });
     let approvals = match live {
         Live::Read([]) => None,
-        Live::Read(w) => Some(json!({ "title": APPROVALS, "items": w.iter().map(|w| item(w, now_ms)).collect::<Vec<_>>() })),
+        Live::Read(w) => {
+            let items: Vec<Value> = w.iter().zip(names(w)).map(|(w, name)| item(w, &name, now_ms)).collect();
+            Some(json!({ "title": APPROVALS, "items": items }))
+        }
         // why is a notice, said in the viewer's notices zone (index.html), never in the fold: the fold only says what is so
         Live::Failed(_) => Some(json!({ "title": APPROVALS, "items": [], "empty": UNREAD })),
     };
@@ -281,8 +255,8 @@ pub fn answer(title: &str, waiting: &[Value], push: bool) -> Value {
 }
 
 /// What is pushed for one waiting intent, as a `chitin notify` record chitin's notify-sink turns into a Web Push (its webpush.ts
-/// `needsYou`): the item's one line (its fold's title, `To <recipient>`: never its text, which may say more than a lock screen
-/// should), the item's fold as a path on `host` under the site's `mount`, with no query or fragment
+/// `needsYou`): the item's one line (`To <recipient>`: never its text, nor the first words its fold's title has, which may say more
+/// than a lock screen should), the item's fold as a path on `host` under the site's `mount`, with no query or fragment
 /// (`https://<host><mount>/needs/approvals/needs-sign-<id>/`;
 /// the service worker opens it as the viewer's `#/needs/approvals/needs-sign-<id>`, dropping a `/fold` lead on a root-served host
 /// such as Basis, and fold serve redirects it there when it is opened as a link: serve.rs `viewer_link`; no file holds it), and
