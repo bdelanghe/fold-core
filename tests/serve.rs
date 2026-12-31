@@ -708,6 +708,29 @@ fn an_empty_segment_reaches_no_act_map_and_no_cached_live_state() {
     let _ = fs::remove_dir_all(&s.root);
 }
 
+/// The same two checks on a case-insensitive filesystem, where `/_ACTS.json` opens `_acts.json`. The file is written under each
+/// other case too, so on Linux, where that is a file of its own, the request finds it and the check is what is held.
+#[test]
+fn another_case_reaches_no_act_map_and_no_cached_live_state() {
+    let s = site("other-case");
+    let map = "{\"needs/m/ack\":{\"cap\":\"chitin\",\"call\":\"ack\"}}\n";
+    for (name, t) in [("_ACTS.json", "/_ACTS.json"), ("_Acts.JSON", "//_Acts.JSON"), ("_act\u{17f}.json", "/_act%C5%BF.json")] {
+        fs::write(s.root.join(name), map).unwrap();
+        let r = respond(&s, &req("GET", t, &[], ""));
+        assert_eq!(r.status, 404, "{t}: the act map is never served");
+        assert!(!String::from_utf8_lossy(&r.body).contains("chitin"), "{t}: the act map's bytes were served");
+    }
+    for (dir, t) in [("SIGN", "/SIGN/pending.json"), ("Sign", "/Sign/pending.json"), ("\u{17f}ign", "/%C5%BFign/pending.json")] {
+        fs::create_dir_all(s.root.join(dir)).unwrap();
+        fs::write(s.root.join(dir).join("pending.json"), "[]\n").unwrap();
+        let r = respond(&s, &req("GET", t, &[], ""));
+        assert_eq!(r.status, 200, "{t}");
+        assert_eq!(r.header("Cache-Control"), Some("no-store"), "{t}: live state is never stored");
+        assert_eq!(r.header("ETag"), None, "{t}: live state carries no validator");
+    }
+    let _ = fs::remove_dir_all(&s.root);
+}
+
 /// A private prefix on a case-insensitive filesystem (APFS and HFS+ by default, so a Mac's): `/SEATS/a/` opens the same files as
 /// `/seats/a/`, so it is gated the same. Here (Linux) the file is not there under the other case, so the gate is what is held:
 /// another login gets 403 for every casing of the prefix, never a 404 or the page.
